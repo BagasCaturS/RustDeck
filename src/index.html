@@ -1,0 +1,1641 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0b0a0c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <title>RemoteDeck</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0a0c;
+      --rail: #121114;
+      --surface: #18161a;
+      --surface-hover: #232026;
+      --surface-blue: #142235;
+      --surface-rose: #3d161b;
+      --border: #2b2730;
+      --text: #f3eff2;
+      --muted: #9b9399;
+      --accent: #e4717a;
+      --accent-soft: #2e171b;
+      --info: #6aa6ff;
+      --info-soft: #182942;
+      --ok: #34d399;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .rail {
+      width: 58px;
+      flex-shrink: 0;
+      background: var(--rail);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 7px;
+      overflow-y: auto;
+    }
+    .rail-btn {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .rail-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .rail-btn.active {
+      background: var(--info-soft);
+      border-color: var(--info);
+      color: var(--info);
+    }
+    .shell {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 10px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 { font-size: 0.96rem; margin: 0; font-weight: 650; letter-spacing: 0.01em; }
+    .status {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .status.on { color: var(--ok); }
+    .status.off { color: var(--danger); }
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .icon-btn:hover { background: var(--surface-hover); }
+    .icon-btn:focus-visible, .rail-btn:focus-visible, .tile:focus-visible, .mp-btn:focus-visible, .dc-btn:focus-visible {
+      outline: 2px solid var(--info);
+      outline-offset: 2px;
+    }
+
+    /* Dense Resizable Bento Grid */
+    .grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+      grid-auto-rows: minmax(96px, 1fr);
+      grid-auto-flow: dense;
+      gap: 12px;
+      align-content: stretch;
+    }
+    @media (max-width: 640px) {
+      .grid {
+        grid-auto-rows: minmax(82px, auto);
+        gap: 10px;
+      }
+    }
+
+    .tile {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      touch-action: manipulation;
+      transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
+    }
+    .tile:hover { background: var(--surface-hover); }
+    .tile:active { transform: scale(0.98); border-color: var(--info); }
+    .tile.pulse { transform: scale(0.96); border-color: var(--info); }
+    .tile:disabled { opacity: 0.45; cursor: not-allowed; }
+    @media (prefers-reduced-motion: reduce) {
+      .tile, .rail-btn { transition: none; }
+      .tile:active, .tile.pulse { transform: none; }
+    }
+    .tile.tint-blue { background: var(--surface-blue); border-color: #213654; }
+    .tile.tint-blue:hover { background: #1a2d46; }
+    .tile.danger { border-color: #4f2a2d; }
+    .tile.danger .icon { color: var(--danger); }
+    .tile .hold-bar {
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 4px;
+      width: 0%;
+      background: var(--danger);
+      transition: none;
+    }
+    .tile.holding .hold-bar {
+      width: 100%;
+      transition: width 1200ms linear;
+    }
+    .tile .label { font-size: 0.84rem; font-weight: 600; text-align: center; }
+    .tile .big { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .tile .sub { font-size: 0.74rem; color: var(--muted); }
+    .icon { width: 22px; height: 22px; flex-shrink: 0; }
+
+    /* Wide Clock Tile */
+    .tile.clock-wide {
+      align-items: flex-start;
+      justify-content: center;
+      padding: 16px 20px;
+      text-align: left;
+      gap: 4px;
+    }
+    .tile.clock-wide .big { font-size: clamp(1.9rem, 4.2vw, 3.1rem); letter-spacing: -0.02em; }
+    .tile.clock-wide .sub { font-size: 0.88rem; }
+
+    /* Now Playing Media Player Card */
+    .media-player {
+      position: relative;
+      overflow: hidden;
+      border-radius: 20px;
+      border: 1px solid #301d28;
+      background: linear-gradient(180deg, #251029 0%, #150b16 58%, #09080a 100%);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 12px;
+      min-height: 210px;
+    }
+    .mp-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.92;
+    }
+    .mp-content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mp-title {
+      font-size: 1.18rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mp-artist {
+      font-size: 0.86rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mp-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 2px;
+    }
+    .mp-btn {
+      width: 48px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid #363039;
+      background: rgba(24, 22, 26, 0.88);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 120ms ease, transform 100ms ease;
+    }
+    .mp-btn:hover:not(:disabled) { background: #2c2730; }
+    .mp-btn:active:not(:disabled) { transform: scale(0.95); }
+    .mp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .mp-btn.play {
+      width: 58px;
+      height: 48px;
+      background: #611d24;
+      border-color: #7d2831;
+      color: #fff;
+    }
+    .mp-btn.play:hover:not(:disabled) { background: #74232c; }
+    .mp-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .mp-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .mp-fill {
+      height: 100%;
+      width: 32%;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    /* Volume Slider Card */
+    .vol-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      padding: 0 18px;
+      gap: 14px;
+      cursor: ew-resize;
+      user-select: none;
+      touch-action: none;
+      min-height: 76px;
+    }
+    .vol-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 55%;
+      background: var(--surface-rose);
+      border-right: 2px solid var(--accent);
+      pointer-events: none;
+      transition: width 80ms linear;
+    }
+    .vol-mute-btn {
+      position: relative;
+      z-index: 1;
+      width: 38px;
+      height: 38px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .vol-mute-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .vol-info {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      pointer-events: none;
+    }
+    .vol-label { font-size: 0.92rem; font-weight: 650; }
+    .vol-pct { font-size: 0.78rem; color: #d8ccd1; font-variant-numeric: tabular-nums; }
+
+    /* Lyrics Card */
+    .lyrics-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0;
+      min-height: 150px;
+      height: 100%;
+      cursor: pointer;
+    }
+    .lyrics-card::before,
+    .lyrics-card::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 36px;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .lyrics-card::before {
+      top: 0;
+      background: linear-gradient(to bottom, var(--surface) 10%, transparent 100%);
+    }
+    .lyrics-card::after {
+      bottom: 0;
+      background: linear-gradient(to top, var(--surface) 10%, transparent 100%);
+    }
+    .lyrics-track {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      will-change: transform;
+      transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .lyric-line {
+      font-size: clamp(0.95rem, 1.8vw, 1.28rem);
+      font-weight: 600;
+      line-height: 1.35;
+      color: rgba(182, 174, 180, 0.34);
+      opacity: 0.55;
+      transform: translate3d(0, 0, 0) scale(0.96);
+      transform-origin: left center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      will-change: transform, opacity, color;
+      transition:
+        color 320ms ease,
+        opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .lyric-line.past {
+      color: rgba(182, 174, 180, 0.36);
+      opacity: 0.45;
+      transform: translate3d(0, 0, 0) scale(0.96);
+    }
+    .lyric-line.near {
+      color: rgba(214, 206, 212, 0.72);
+      opacity: 0.82;
+      transform: translate3d(0, 0, 0) scale(0.985);
+    }
+    .lyric-line.active {
+      color: #ffffff;
+      font-weight: 700;
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1.03);
+    }
+
+    /* Discord Card */
+    .discord-card {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: auto;
+    }
+    .dc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .dc-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .dc-title { font-size: 0.95rem; font-weight: 700; }
+    .dc-channel { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dc-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .dc-badge.on { color: var(--ok); border-color: #1f4f3f; }
+    .dc-badge.off { color: var(--danger); border-color: #4f2a2d; }
+    .dc-error {
+      font-size: 0.75rem;
+      color: var(--danger);
+      background: rgba(248, 113, 113, 0.08);
+      border: 1px solid #4f2a2d;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .dc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .dc-btn {
+      min-height: 54px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--text);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .dc-btn:hover { background: var(--surface-hover); }
+    .dc-btn.active { background: rgba(248, 113, 113, 0.14); border-color: var(--danger); color: var(--danger); }
+    .dc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .dc-notifs-head { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .dc-notifs { display: flex; flex-direction: column; gap: 6px; }
+    .dc-notif { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 7px 10px; }
+    .dc-notif-title { font-size: 0.8rem; font-weight: 600; }
+    .dc-notif-body { font-size: 0.76rem; color: var(--muted); word-break: break-word; }
+    .dc-empty { font-size: 0.76rem; color: var(--muted); margin: 0; }
+
+    /* Open Windows Switcher Card */
+    .win-card {
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 150px;
+      overflow: hidden;
+    }
+    .win-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .win-count {
+      font-size: 0.72rem;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .win-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+      grid-auto-rows: minmax(76px, auto);
+      gap: 8px;
+      overflow-y: auto;
+      min-height: 0;
+      flex: 1;
+      align-content: start;
+      padding-right: 4px;
+    }
+    .win-row {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 6px 8px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+    .win-row:hover { background: var(--surface-hover); border-color: #3f4656; }
+    .win-row:active { transform: scale(0.96); }
+    .win-row.active {
+      border-color: var(--accent);
+      background: rgba(96, 165, 250, 0.16);
+    }
+    .win-row:disabled { opacity: 0.45; cursor: not-allowed; }
+    .win-icon-wrap {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .win-icon-img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      display: block;
+    }
+    .win-row.active .win-icon-wrap {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(96, 165, 250, 0.12);
+    }
+    .win-dot {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: transparent;
+    }
+    .win-row.active .win-dot { background: var(--accent); }
+    .win-title {
+      width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.2;
+    }
+    .win-empty {
+      grid-column: 1 / -1;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 12px 0;
+      text-align: center;
+    }
+
+    #feedback {
+      min-height: 1.15rem;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tile, .rail-btn, .mp-btn, .vol-fill, .lyrics-track, .lyric-line { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></symbol>
+      <symbol id="i-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="0.8"/><circle cx="17.5" cy="13" r="0.8"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="12" rx="2"/><polygon points="17 10 22 7 22 17 17 14 17 10"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
+      <symbol id="i-voldown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+      <symbol id="i-volup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="2" x2="14" y2="2"/><circle cx="12" cy="14" r="8"/><line x1="12" y1="14" x2="15" y2="11"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="7" y1="10" x2="7.01" y2="10"/><line x1="11" y1="10" x2="11.01" y2="10"/><line x1="15" y1="10" x2="17" y2="10"/><line x1="7" y1="14" x2="17" y2="14"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a3 3 0 0 1-6 0"/><path d="M5 10v2a3 3 0 0 0 6 0"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+      <symbol id="i-mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.8"/><path d="M5 10v2a3 3 0 0 0 6 0"/><path d="M12 19v4"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+      <symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a3 3 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+      <symbol id="i-fs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
+    </defs>
+  </svg>
+
+  <nav id="rail" class="rail" aria-label="Pages"></nav>
+
+  <div class="shell">
+    <header>
+      <h1 id="page-title">Remote Deck</h1>
+      <div class="header-actions">
+        <span id="status" class="status">Connecting...</span>
+        <button id="fs-btn" class="icon-btn" type="button" aria-label="Toggle Fullscreen">
+          <svg class="icon" aria-hidden="true"><use href="#i-fs"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="grid" class="grid"></main>
+    <div id="feedback"></div>
+  </div>
+
+  <script>
+    const railEl = document.getElementById("rail");
+    const pageTitleEl = document.getElementById("page-title");
+    const statusEl = document.getElementById("status");
+    const gridEl = document.getElementById("grid");
+    const feedbackEl = document.getElementById("feedback");
+    const fsBtn = document.getElementById("fs-btn");
+    const docEl = document.documentElement;
+    const VALID_ICONS = [
+      "home","gamepad","music","terminal","sliders","monitor","video","chat","star",
+      "play","pause","prev","next","mute","voldown","volup","clock","timer","lock","key","link",
+      "mic","mic-off","headphones"
+    ];
+    const DEFAULT_LYRICS = [
+      "Waiting for live lyric sync",
+      "Tap this card to step forward",
+      "Set custom lines in Host Editor",
+      "Separate lines with | or newline",
+      "Ready for Windows SMTC hookup",
+      "Keep your desk calm and minimal",
+      "Controls stay one tap away"
+    ];
+
+    let ws;
+    let connected = false;
+    let currentLayout = { pages: [] };
+    let activePageId = null;
+    let clockInterval = null;
+    let volumePct = 55;
+    let isPlaying = false;
+    const timerState = new Map();
+    let discordState = {
+      configured: false,
+      connected: false,
+      muted: false,
+      deafened: false,
+      channel_name: "",
+      notifications: [],
+      last_error: null,
+    };
+    let windowsState = { available: false, windows: [] };
+
+    function createWindowSwitcherCard(w, pageCols) {
+      const card = document.createElement("section");
+      card.className = "win-card";
+      card.dataset.windowCard = "1";
+      card.setAttribute("aria-label", w.label || "Open Windows");
+      applySpan(card, w, pageCols);
+
+      const head = document.createElement("div");
+      head.className = "win-head";
+      const title = document.createElement("span");
+      title.textContent = w.label || "Open Windows";
+      const count = document.createElement("span");
+      count.className = "win-count";
+      count.dataset.winCount = "1";
+      count.textContent = "0";
+      head.append(title, count);
+
+      const list = document.createElement("div");
+      list.className = "win-list";
+      list.dataset.winList = "1";
+      const customCols = parseInt((w.payload || "").trim(), 10);
+      if (customCols >= 1 && customCols <= 12) {
+        list.style.gridTemplateColumns = `repeat(${customCols}, minmax(0, 1fr))`;
+      }
+
+      card.append(head, list);
+      return card;
+    }
+
+    function pickWindowIcon(title) {
+      const t = (title || "").toLowerCase();
+      if (t.includes("discord")) return "chat";
+      if (t.includes("spotify") || t.includes("music") || t.includes("aeri") || t.includes("ytm")) return "music";
+      if (t.includes("visual studio") || t.includes("code") || t.includes("terminal") || t.includes("powershell") || t.includes("cmd") || t.includes("git") || t.includes("rust") || t.includes("nvim")) return "terminal";
+      if (t.includes("youtube") || t.includes("vlc") || t.includes("obs") || t.includes("mpv") || t.includes("twitch") || t.includes("video")) return "video";
+      if (t.includes("chrome") || t.includes("edge") || t.includes("firefox") || t.includes("brave") || t.includes("opera") || t.includes("zen")) return "link";
+      if (t.includes("explorer") || t.includes("file") || t.includes("folder")) return "home";
+      if (t.includes("steam") || t.includes("game") || t.includes("epic") || t.includes("valorant") || t.includes("minecraft")) return "gamepad";
+      if (t.includes("setting") || t.includes("control panel") || t.includes("task manager")) return "sliders";
+      return "monitor";
+    }
+
+    function shortWindowLabel(title) {
+      const raw = (title || "Untitled").trim();
+      const parts = raw.split(/\s[-–—]\s/);
+      return (parts.length > 1 ? parts[parts.length - 1] : raw).trim() || raw;
+    }
+
+    function updateWindowCards() {
+      const wins = Array.isArray(windowsState.windows) ? windowsState.windows : [];
+      for (const card of gridEl.querySelectorAll("[data-window-card='1']")) {
+        const countEl = card.querySelector("[data-win-count='1']");
+        const listEl = card.querySelector("[data-win-list='1']");
+        if (countEl) countEl.textContent = String(wins.length);
+        if (!listEl) continue;
+
+        listEl.replaceChildren();
+        if (wins.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "win-empty";
+          empty.textContent = windowsState.available ? "No open windows detected" : "Waiting for PC window list...";
+          listEl.appendChild(empty);
+          continue;
+        }
+        for (const win of wins) {
+          const fullTitle = win.title || "Untitled";
+          const tile = document.createElement("button");
+          tile.type = "button";
+          tile.className = "win-row" + (win.active ? " active" : "");
+          tile.dataset.remote = "1";
+          tile.disabled = !connected;
+          tile.title = fullTitle;
+          tile.setAttribute("aria-label", fullTitle);
+
+          const dot = document.createElement("span");
+          dot.className = "win-dot";
+          const iconWrap = document.createElement("span");
+          iconWrap.className = "win-icon-wrap";
+          const img = document.createElement("img");
+          img.className = "win-icon-img";
+          img.src = `/api/window-icon/${win.hwnd}`;
+          img.alt = "";
+          img.loading = "lazy";
+          img.onerror = () => {
+            iconWrap.replaceChildren(svgIcon(pickWindowIcon(fullTitle)));
+          };
+          iconWrap.appendChild(img);
+          const lbl = document.createElement("span");
+          lbl.className = "win-title";
+          lbl.textContent = shortWindowLabel(fullTitle);
+
+          tile.append(dot, iconWrap, lbl);
+          tile.addEventListener("click", () => send("focus_window", String(win.hwnd)));
+          listEl.appendChild(tile);
+        }
+      }
+    }
+
+    let mediaState = {
+      available: false,
+      title: "",
+      artist: "",
+      album: "",
+      source_app: "",
+      playing: false,
+      position_ms: 0,
+      duration_ms: 0,
+      updated_at_ms: 0,
+      synced: false,
+      lyrics: [],
+      last_error: null,
+    };
+    let mediaTickInterval = null;
+
+    function livePositionMs() {
+      const base = Number(mediaState.position_ms) || 0;
+      const dur = Number(mediaState.duration_ms) || 0;
+      if (!mediaState.playing || !mediaState.updated_at_ms) return base;
+      const elapsed = Math.max(0, Date.now() - Number(mediaState.updated_at_ms));
+      const pos = base + elapsed;
+      return dur > 0 ? Math.min(dur, pos) : pos;
+    }
+
+    function formatMs(ms) {
+      const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+      const m = Math.floor(total / 60);
+      const s = String(total % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function svgIcon(name) {
+      const safe = VALID_ICONS.includes(name) ? name : "key";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "icon");
+      svg.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", `#i-${safe}`);
+      svg.appendChild(use);
+      return svg;
+    }
+
+    function send(action, payload) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        feedbackEl.textContent = "Disconnected";
+        return;
+      }
+      ws.send(JSON.stringify(payload ? { action, payload } : { action }));
+    }
+
+    function applySpan(el, w, pageCols) {
+      const maxCols = Math.max(1, pageCols || 5);
+      const cs = Math.max(1, Math.min(maxCols, Number(w.col_span) || 1));
+      const rs = Math.max(1, Math.min(6, Number(w.row_span) || 1));
+      el.style.gridColumn = `span ${cs}`;
+      el.style.gridRow = `span ${rs}`;
+      return { cs, rs };
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function renderRail(pages) {
+      railEl.replaceChildren();
+      for (const p of pages) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "rail-btn" + (p.id === activePageId ? " active" : "");
+        btn.title = p.name;
+        btn.setAttribute("aria-label", p.name);
+        btn.setAttribute("aria-current", p.id === activePageId ? "page" : "false");
+        btn.appendChild(svgIcon(p.icon));
+        btn.addEventListener("click", () => {
+          activePageId = p.id;
+          renderAll();
+        });
+        railEl.appendChild(btn);
+      }
+    }
+
+    function createMediaArtSvg() {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("class", "mp-art");
+      svg.setAttribute("viewBox", "0 0 320 420");
+      svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = `
+        <defs>
+          <radialGradient id="sunGlow" cx="50%" cy="44%" r="36%">
+            <stop offset="0%" stop-color="#c9935f" stop-opacity="0.55"/>
+            <stop offset="60%" stop-color="#6b3e30" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#190e1c" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="320" height="420" fill="url(#sunGlow)"/>
+        <circle cx="160" cy="182" r="78" fill="#6d563f" opacity="0.88"/>
+        <rect x="64" y="230" width="192" height="5" fill="#4f3325" opacity="0.7"/>
+        <rect x="78" y="244" width="164" height="5" fill="#4f3325" opacity="0.6"/>
+        <rect x="94" y="258" width="132" height="5" fill="#4f3325" opacity="0.5"/>
+        <rect x="112" y="272" width="96" height="5" fill="#4f3325" opacity="0.4"/>
+        <polygon points="0,280 0,420 175,420 42,216" fill="#09070a"/>
+        <polygon points="320,280 320,420 140,420 264,198" fill="#070609"/>
+      `;
+      return svg;
+    }
+
+    function createMediaPlayerCard(w, pageCols) {
+      const card = document.createElement("section");
+      card.className = "media-player";
+      card.dataset.mediaCard = "1";
+      card.dataset.fallbackPayload = w.payload || "";
+      card.dataset.fallbackLabel = w.label || "Now Playing";
+      applySpan(card, w, pageCols);
+
+      const content = document.createElement("div");
+      content.className = "mp-content";
+
+      const title = document.createElement("div");
+      title.className = "mp-title";
+      title.dataset.mpTitle = "1";
+      const artist = document.createElement("div");
+      artist.className = "mp-artist";
+      artist.dataset.mpArtist = "1";
+
+      const controls = document.createElement("div");
+      controls.className = "mp-controls";
+
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "mp-btn";
+      prevBtn.dataset.remote = "1";
+      prevBtn.disabled = !connected;
+      prevBtn.setAttribute("aria-label", "Previous track");
+      prevBtn.appendChild(svgIcon("prev"));
+      prevBtn.onclick = () => send("prev_track");
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "mp-btn play";
+      playBtn.dataset.remote = "1";
+      playBtn.dataset.mpPlay = "1";
+      playBtn.disabled = !connected;
+      playBtn.setAttribute("aria-label", "Play or Pause");
+      playBtn.appendChild(svgIcon(isPlaying ? "pause" : "play"));
+      playBtn.onclick = () => {
+        isPlaying = !isPlaying;
+        playBtn.replaceChildren(svgIcon(isPlaying ? "pause" : "play"));
+        send("play_pause");
+      };
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "mp-btn";
+      nextBtn.dataset.remote = "1";
+      nextBtn.disabled = !connected;
+      nextBtn.setAttribute("aria-label", "Next track");
+      nextBtn.appendChild(svgIcon("next"));
+      nextBtn.onclick = () => send("next_track");
+
+      controls.append(prevBtn, playBtn, nextBtn);
+
+      const progRow = document.createElement("div");
+      progRow.className = "mp-progress-row";
+      const tCur = document.createElement("span");
+      tCur.dataset.mpCur = "1";
+      const track = document.createElement("div");
+      track.className = "mp-track";
+      const fill = document.createElement("div");
+      fill.className = "mp-fill";
+      fill.dataset.mpFill = "1";
+      track.appendChild(fill);
+      const tEnd = document.createElement("span");
+      tEnd.dataset.mpEnd = "1";
+      progRow.append(tCur, track, tEnd);
+
+      content.append(title, artist, controls, progRow);
+      card.append(createMediaArtSvg(), content);
+      return card;
+    }
+
+    function createVolumeCard(w, pageCols) {
+      const card = document.createElement("section");
+      card.className = "vol-card";
+      card.setAttribute("aria-label", w.label || "Volume");
+      applySpan(card, w, pageCols);
+
+      const fill = document.createElement("div");
+      fill.className = "vol-fill";
+      fill.style.width = `${volumePct}%`;
+
+      const muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.className = "vol-mute-btn";
+      muteBtn.dataset.remote = "1";
+      muteBtn.disabled = !connected;
+      muteBtn.setAttribute("aria-label", "Toggle mute");
+      muteBtn.appendChild(svgIcon(w.icon || "music"));
+      muteBtn.onclick = (e) => {
+        e.stopPropagation();
+        send("volume_mute");
+      };
+
+      const info = document.createElement("div");
+      info.className = "vol-info";
+      const lbl = document.createElement("div");
+      lbl.className = "vol-label";
+      lbl.textContent = w.label || "Media";
+      const pct = document.createElement("div");
+      pct.className = "vol-pct";
+      pct.textContent = `${volumePct}%`;
+      info.append(lbl, pct);
+
+      const setFromClientX = (clientX) => {
+        const rect = card.getBoundingClientRect();
+        const nextPct = Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)));
+        const diff = nextPct - volumePct;
+        const steps = Math.min(6, Math.floor(Math.abs(diff) / 4));
+        if (steps > 0) {
+          const action = diff > 0 ? "volume_up" : "volume_down";
+          for (let i = 0; i < steps; i++) send(action);
+        }
+        volumePct = nextPct;
+        fill.style.width = `${volumePct}%`;
+        pct.textContent = `${volumePct}%`;
+      };
+
+      let dragging = false;
+      card.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".vol-mute-btn")) return;
+        dragging = true;
+        card.setPointerCapture(e.pointerId);
+        setFromClientX(e.clientX);
+      });
+      card.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        setFromClientX(e.clientX);
+      });
+      card.addEventListener("pointerup", () => { dragging = false; });
+      card.addEventListener("pointercancel", () => { dragging = false; });
+
+      card.append(fill, muteBtn, info);
+      return card;
+    }
+
+    function createLyricsCard(w, pageCols) {
+      const card = document.createElement("section");
+      card.className = "lyrics-card";
+      card.dataset.lyricsCard = "1";
+      card.dataset.fallbackPayload = w.payload || "";
+      card.dataset.manualIdx = "0";
+      card.setAttribute("aria-label", w.label || "Lyrics");
+      applySpan(card, w, pageCols);
+
+      card.addEventListener("click", () => {
+        if (!mediaState.synced || !Array.isArray(mediaState.lyrics) || mediaState.lyrics.length === 0) {
+          const next = (parseInt(card.dataset.manualIdx || "0", 10) || 0) + 1;
+          card.dataset.manualIdx = String(next);
+          updateMediaWidgets();
+        }
+      });
+      return card;
+    }
+
+    function updateMediaWidgets() {
+      const posMs = livePositionMs();
+      const durMs = Number(mediaState.duration_ms) || 0;
+      const liveActive = !!mediaState.available && !!(mediaState.title || "").trim();
+      if (liveActive) isPlaying = !!mediaState.playing;
+
+      for (const card of gridEl.querySelectorAll("[data-media-card='1']")) {
+        const parts = (card.dataset.fallbackPayload || "").split("|");
+        const fallbackTitle = (parts[0] || "").trim() || card.dataset.fallbackLabel || "Now Playing";
+        const fallbackArtist = (parts[1] || "").trim() || "No active media session";
+
+        const tEl = card.querySelector("[data-mp-title='1']");
+        const aEl = card.querySelector("[data-mp-artist='1']");
+        const pBtn = card.querySelector("[data-mp-play='1']");
+        const cEl = card.querySelector("[data-mp-cur='1']");
+        const eEl = card.querySelector("[data-mp-end='1']");
+        const fEl = card.querySelector("[data-mp-fill='1']");
+
+        if (tEl) tEl.textContent = liveActive ? mediaState.title : fallbackTitle;
+        if (aEl) aEl.textContent = liveActive ? (mediaState.artist || mediaState.source_app || "Playing") : fallbackArtist;
+        if (pBtn) pBtn.replaceChildren(svgIcon(isPlaying ? "pause" : "play"));
+        if (cEl) cEl.textContent = liveActive ? formatMs(posMs) : "0:00";
+        if (eEl) eEl.textContent = (liveActive && durMs > 0) ? formatMs(durMs) : "0:00";
+        if (fEl) {
+          const pct = (liveActive && durMs > 0) ? Math.max(0, Math.min(100, (posMs / durMs) * 100)) : 0;
+          fEl.style.width = `${pct.toFixed(1)}%`;
+        }
+      }
+
+      for (const card of gridEl.querySelectorAll("[data-lyrics-card='1']")) {
+        let lines = [];
+        let activeIdx = 0;
+        if (Array.isArray(mediaState.lyrics) && mediaState.lyrics.length > 0) {
+          lines = mediaState.lyrics.map((l) => l.text);
+          if (mediaState.synced) {
+            for (let i = 0; i < mediaState.lyrics.length; i++) {
+              if ((Number(mediaState.lyrics[i].time_ms) || 0) <= posMs) activeIdx = i;
+              else break;
+            }
+          } else {
+            const manual = parseInt(card.dataset.manualIdx || "0", 10) || 0;
+            activeIdx = manual % lines.length;
+          }
+        } else {
+          const raw = (card.dataset.fallbackPayload || "").trim();
+          lines = raw
+            ? raw.split(/\n|\|/).map((s) => s.trim()).filter(Boolean)
+            : (liveActive
+                ? [mediaState.last_error || "Searching lyrics on LRCLIB...", mediaState.title]
+                : DEFAULT_LYRICS);
+          const manual = parseInt(card.dataset.manualIdx || "0", 10) || 0;
+          activeIdx = manual % Math.max(1, lines.length);
+        }
+
+        const linesSig = `${lines.length}|${lines[0] || ""}|${lines[lines.length - 1] || ""}|${lines.join("\n")}`;
+        const sig = `${activeIdx}|${linesSig}`;
+        if (card.dataset.lastSig === sig) continue;
+
+        let track = card.querySelector(".lyrics-track");
+        const trackChanged = !track || card.dataset.lastLinesSig !== linesSig;
+
+        if (trackChanged) {
+          card.dataset.lastLinesSig = linesSig;
+          track = document.createElement("div");
+          track.className = "lyrics-track";
+          for (let i = 0; i < lines.length; i++) {
+            const row = document.createElement("div");
+            row.className = "lyric-line";
+            row.textContent = lines[i];
+            track.appendChild(row);
+          }
+          card.replaceChildren(track);
+          // Snap without animating when switching songs.
+          track.style.transition = "none";
+        }
+
+        card.dataset.lastSig = sig;
+
+        const rows = track.children;
+        for (let i = 0; i < rows.length; i++) {
+          const dist = Math.abs(i - activeIdx);
+          if (dist === 0) {
+            rows[i].className = "lyric-line active";
+          } else if (dist <= 2) {
+            rows[i].className = i < activeIdx ? "lyric-line near past" : "lyric-line near";
+          } else {
+            rows[i].className = i < activeIdx ? "lyric-line past" : "lyric-line";
+          }
+        }
+
+        const activeRow = rows[activeIdx];
+        if (activeRow) {
+          const cardHeight = card.clientHeight || 150;
+          const rowCenter = activeRow.offsetTop + activeRow.offsetHeight / 2;
+          const offsetY = cardHeight / 2 - rowCenter;
+          track.style.transform = `translate3d(0, ${offsetY.toFixed(1)}px, 0)`;
+        }
+
+        if (trackChanged) {
+          // Force reflow then restore transition for subsequent line changes.
+          void track.offsetHeight;
+          track.style.transition = "";
+        }
+      }
+    }
+
+    function createDiscordCard(w, pageCols) {
+      const card = document.createElement("section");
+      card.className = "discord-card";
+      card.dataset.discordCard = "1";
+      card.setAttribute("aria-label", w.label || "Discord");
+      if ((Number(w.col_span) || 1) === 1 && (pageCols || 1) > 1) {
+        card.style.gridColumn = "1 / -1";
+      } else {
+        applySpan(card, w, pageCols);
+      }
+
+      const head = document.createElement("div");
+      head.className = "dc-head";
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "dc-title-wrap";
+      const titleBox = document.createElement("div");
+      titleBox.style.minWidth = "0";
+      const title = document.createElement("div");
+      title.className = "dc-title";
+      title.textContent = w.label || "Discord";
+      const channel = document.createElement("div");
+      channel.className = "dc-channel";
+      channel.dataset.dcChannel = "1";
+      titleBox.append(title, channel);
+      titleWrap.append(svgIcon(w.icon || "chat"), titleBox);
+
+      const badge = document.createElement("span");
+      badge.className = "dc-badge";
+      badge.dataset.dcBadge = "1";
+      head.append(titleWrap, badge);
+
+      const errBox = document.createElement("div");
+      errBox.className = "dc-error";
+      errBox.dataset.dcError = "1";
+      errBox.hidden = true;
+
+      const actions = document.createElement("div");
+      actions.className = "dc-actions";
+
+      const muteBtn = document.createElement("button");
+      muteBtn.type = "button";
+      muteBtn.className = "dc-btn";
+      muteBtn.dataset.dcMute = "1";
+      muteBtn.addEventListener("click", () => send("discord_toggle_mute"));
+
+      const deafBtn = document.createElement("button");
+      deafBtn.type = "button";
+      deafBtn.className = "dc-btn";
+      deafBtn.dataset.dcDeaf = "1";
+      deafBtn.addEventListener("click", () => send("discord_toggle_deafen"));
+      actions.append(muteBtn, deafBtn);
+
+      const notifsHead = document.createElement("div");
+      notifsHead.className = "dc-notifs-head";
+      notifsHead.textContent = "Recent Notifications";
+      const notifs = document.createElement("div");
+      notifs.className = "dc-notifs";
+      notifs.dataset.dcNotifs = "1";
+
+      card.append(head, errBox, actions, notifsHead, notifs);
+      return card;
+    }
+
+    function updateDiscordCards() {
+      const cards = gridEl.querySelectorAll("[data-discord-card='1']");
+      const st = discordState || {};
+      const canControl = connected && !!st.connected;
+
+      for (const card of cards) {
+        const badge = card.querySelector("[data-dc-badge='1']");
+        if (badge) {
+          if (st.connected) { badge.textContent = "Connected"; badge.className = "dc-badge on"; }
+          else if (st.configured) { badge.textContent = "Offline"; badge.className = "dc-badge off"; }
+          else { badge.textContent = "Not Configured"; badge.className = "dc-badge"; }
+        }
+        const channel = card.querySelector("[data-dc-channel='1']");
+        if (channel) {
+          channel.textContent = st.channel_name
+            ? `Voice: ${st.channel_name}`
+            : (st.connected ? "No voice channel" : "Waiting for Discord desktop");
+        }
+        const errBox = card.querySelector("[data-dc-error='1']");
+        if (errBox) {
+          if (st.last_error && !st.connected) { errBox.textContent = st.last_error; errBox.hidden = false; }
+          else errBox.hidden = true;
+        }
+        const muteBtn = card.querySelector("[data-dc-mute='1']");
+        if (muteBtn) {
+          muteBtn.disabled = !canControl;
+          muteBtn.className = "dc-btn" + (st.muted ? " active" : "");
+          const lbl = document.createElement("span");
+          lbl.textContent = st.muted ? "Muted" : "Mic On";
+          muteBtn.replaceChildren(svgIcon(st.muted ? "mic-off" : "mic"), lbl);
+        }
+        const deafBtn = card.querySelector("[data-dc-deaf='1']");
+        if (deafBtn) {
+          deafBtn.disabled = !canControl;
+          deafBtn.className = "dc-btn" + (st.deafened ? " active" : "");
+          const lbl = document.createElement("span");
+          lbl.textContent = st.deafened ? "Deafened" : "Audio On";
+          deafBtn.replaceChildren(svgIcon("headphones"), lbl);
+        }
+        const notifs = card.querySelector("[data-dc-notifs='1']");
+        if (notifs) {
+          const list = Array.isArray(st.notifications) ? st.notifications.slice(0, 5) : [];
+          notifs.replaceChildren();
+          if (list.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "dc-empty";
+            empty.textContent = "No recent notifications.";
+            notifs.appendChild(empty);
+          } else {
+            for (const n of list) {
+              const row = document.createElement("div");
+              row.className = "dc-notif";
+              const nt = document.createElement("div");
+              nt.className = "dc-notif-title";
+              nt.textContent = n.title || "Discord";
+              const nb = document.createElement("div");
+              nb.className = "dc-notif-body";
+              nb.textContent = n.body || "";
+              row.append(nt, nb);
+              notifs.appendChild(row);
+            }
+          }
+        }
+      }
+    }
+
+    function renderPage(page) {
+      if (clockInterval) clearInterval(clockInterval);
+      if (!page) {
+        pageTitleEl.textContent = "Remote Deck";
+        gridEl.replaceChildren();
+        return;
+      }
+      const cols = Math.max(1, Math.min(6, page.columns || 5));
+      pageTitleEl.textContent = page.name;
+      gridEl.style.setProperty("--cols", String(cols));
+      gridEl.replaceChildren();
+      const clockNodes = [];
+
+      for (const w of page.widgets || []) {
+        if (w.kind === "media_player") {
+          gridEl.appendChild(createMediaPlayerCard(w, cols));
+          continue;
+        }
+        if (w.kind === "volume_slider") {
+          gridEl.appendChild(createVolumeCard(w, cols));
+          continue;
+        }
+        if (w.kind === "lyrics") {
+          gridEl.appendChild(createLyricsCard(w, cols));
+          continue;
+        }
+        if (w.kind === "window_switcher") {
+          gridEl.appendChild(createWindowSwitcherCard(w, cols));
+          continue;
+        }
+        if (w.kind === "discord") {
+          gridEl.appendChild(createDiscordCard(w, cols));
+          continue;
+        }
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tile";
+        btn.setAttribute("aria-label", w.label);
+        const { cs } = applySpan(btn, w, cols);
+
+        if (w.kind === "clock") {
+          const isWide = cs >= 2;
+          if (isWide) btn.classList.add("clock-wide");
+          const big = document.createElement("span");
+          big.className = "big";
+          const sub = document.createElement("span");
+          sub.className = "sub";
+          btn.append(big, sub);
+          clockNodes.push({ big, sub, isWide });
+        } else if (w.kind === "timer") {
+          const mins = Math.max(1, parseInt(w.payload || "25", 10) || 25);
+          if (!timerState.has(w.id)) {
+            timerState.set(w.id, { remaining: mins * 60, initial: mins * 60, running: false, handle: null });
+          }
+          const st = timerState.get(w.id);
+          const big = document.createElement("span");
+          big.className = "big";
+          big.textContent = formatTime(st.remaining);
+          const lbl = document.createElement("span");
+          lbl.className = "sub";
+          lbl.textContent = st.running ? "Running" : w.label;
+          btn.append(big, lbl);
+
+          btn.addEventListener("click", () => {
+            if (st.running) {
+              clearInterval(st.handle);
+              st.running = false;
+              lbl.textContent = w.label;
+            } else {
+              st.running = true;
+              lbl.textContent = "Running";
+              st.handle = setInterval(() => {
+                st.remaining = Math.max(0, st.remaining - 1);
+                big.textContent = formatTime(st.remaining);
+                if (st.remaining === 0) {
+                  clearInterval(st.handle);
+                  st.running = false;
+                  lbl.textContent = "Done";
+                }
+              }, 1000);
+            }
+          });
+          btn.addEventListener("dblclick", () => {
+            clearInterval(st.handle);
+            st.running = false;
+            st.remaining = st.initial;
+            big.textContent = formatTime(st.remaining);
+            lbl.textContent = w.label;
+          });
+        } else if (w.kind === "power_lock") {
+          btn.classList.add("danger");
+          btn.dataset.remote = "1";
+          btn.disabled = !connected;
+          const lbl = document.createElement("span");
+          lbl.className = "label";
+          lbl.textContent = w.label;
+          const sub = document.createElement("span");
+          sub.className = "sub";
+          sub.textContent = "Hold to lock";
+          const bar = document.createElement("span");
+          bar.className = "hold-bar";
+          btn.append(svgIcon(w.icon), lbl, sub, bar);
+
+          let holdTimer = null;
+          const cancel = () => {
+            if (holdTimer) clearTimeout(holdTimer);
+            holdTimer = null;
+            btn.classList.remove("holding");
+          };
+          btn.addEventListener("pointerdown", () => {
+            if (btn.disabled) return;
+            btn.classList.add("holding");
+            holdTimer = setTimeout(() => { cancel(); send("power_lock"); }, 1200);
+          });
+          btn.addEventListener("pointerup", cancel);
+          btn.addEventListener("pointerleave", cancel);
+          btn.addEventListener("pointercancel", cancel);
+        } else {
+          if (w.icon === "mic" || w.icon === "mic-off" || w.icon === "headphones") {
+            btn.classList.add("tint-blue");
+          }
+          btn.dataset.remote = "1";
+          btn.disabled = !connected;
+          const lbl = document.createElement("span");
+          lbl.className = "label";
+          lbl.textContent = w.label;
+          btn.append(svgIcon(w.icon), lbl);
+          btn.addEventListener("click", () => {
+            if (w.kind === "media") send(w.payload);
+            else if (w.kind === "hotkey") send("hotkey", w.payload);
+            else if (w.kind === "open_url") send("open_url", w.payload);
+            else if (w.kind === "launch_app") send("launch_app", w.payload);
+          });
+        }
+        gridEl.appendChild(btn);
+      }
+
+      const updateClocks = () => {
+        const now = new Date();
+        for (const c of clockNodes) {
+          c.big.textContent = now.toLocaleTimeString([], c.isWide
+            ? { hour: "2-digit", minute: "2-digit", hour12: true }
+            : { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+          c.sub.textContent = now.toLocaleDateString([], c.isWide
+            ? { weekday: "long", month: "long", day: "numeric" }
+            : { weekday: "short", day: "numeric", month: "short" });
+        }
+      };
+      if (clockNodes.length > 0) {
+        updateClocks();
+        clockInterval = setInterval(updateClocks, 1000);
+      }
+      updateDiscordCards();
+      updateMediaWidgets();
+      updateWindowCards();
+    }
+
+    function renderAll() {
+      const pages = currentLayout.pages || [];
+      if (!pages.some((p) => p.id === activePageId)) {
+        activePageId = pages.length ? pages[0].id : null;
+      }
+      renderRail(pages);
+      renderPage(pages.find((p) => p.id === activePageId));
+    }
+
+    async function loadLayout() {
+      try {
+        const res = await fetch("/api/layout", { cache: "no-store" });
+        if (!res.ok) throw new Error("fetch failed");
+        currentLayout = await res.json();
+        renderAll();
+      } catch {
+        feedbackEl.textContent = "Failed to load layout";
+      }
+    }
+
+    async function loadDiscord() {
+      try {
+        const res = await fetch("/api/discord", { cache: "no-store" });
+        if (!res.ok) return;
+        discordState = await res.json();
+        updateDiscordCards();
+      } catch {}
+    }
+
+    async function loadMedia() {
+      try {
+        const res = await fetch("/api/media", { cache: "no-store" });
+        if (!res.ok) return;
+        mediaState = await res.json();
+        updateMediaWidgets();
+      } catch {}
+    }
+
+    async function loadWindows() {
+      try {
+        const res = await fetch("/api/windows", { cache: "no-store" });
+        if (!res.ok) return;
+        windowsState = await res.json();
+        updateWindowCards();
+      } catch {}
+    }
+
+    function setConnected(on) {
+      connected = on;
+      statusEl.textContent = on ? "Connected" : "Reconnecting...";
+      statusEl.className = "status " + (on ? "on" : "off");
+      for (const btn of gridEl.querySelectorAll("[data-remote='1']")) btn.disabled = !on;
+      updateDiscordCards();
+      updateWindowCards();
+    }
+
+    function getPairingToken() {
+      const fromUrl = new URLSearchParams(location.search).get("token");
+      if (fromUrl) {
+        try { localStorage.setItem("rd_token", fromUrl); } catch {}
+        return fromUrl;
+      }
+      try { return localStorage.getItem("rd_token") || ""; } catch { return ""; }
+    }
+
+    let reconnectTimer = null;
+    let reconnectDelay = 1000;
+    let wakeLock = null;
+
+    function triggerTapPulse(target) {
+      try { if (navigator.vibrate) navigator.vibrate(15); } catch {}
+      if (!target) return;
+      target.classList.add("pulse");
+      setTimeout(() => target.classList.remove("pulse"), 120);
+    }
+
+    document.addEventListener("pointerdown", (e) => {
+      const btn = e.target.closest(".tile:not(:disabled), .rail-btn");
+      if (btn) triggerTapPulse(btn);
+    });
+
+    async function requestWakeLock() {
+      if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+      try {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      } catch {}
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && !wakeLock) requestWakeLock();
+    });
+
+    function connect() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const tok = getPairingToken();
+      const qs = tok ? `?token=${encodeURIComponent(tok)}` : "";
+      let opened = false;
+      ws = new WebSocket(`${proto}//${location.host}/ws${qs}`);
+      ws.onopen = () => {
+        opened = true;
+        reconnectDelay = 1000;
+        setConnected(true);
+        loadLayout();
+        loadDiscord();
+        loadMedia();
+        loadWindows();
+      };
+      ws.onclose = () => {
+        setConnected(false);
+        if (!opened && tok) {
+          feedbackEl.textContent = "Scan QR again if token changed";
+        }
+        reconnectTimer = setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(5000, reconnectDelay * 2);
+      };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === "layout_updated") {
+            loadLayout();
+            feedbackEl.textContent = "Layout updated";
+            return;
+          }
+          if (msg.event === "discord_state" && msg.state) {
+            discordState = msg.state;
+            updateDiscordCards();
+            return;
+          }
+          if (msg.event === "media_state" && msg.state) {
+            mediaState = msg.state;
+            updateMediaWidgets();
+            return;
+          }
+          if (msg.event === "windows_state" && msg.state) {
+            windowsState = msg.state;
+            updateWindowCards();
+            return;
+          }
+          feedbackEl.textContent = msg.ok ? "OK" : (msg.error || "Error");
+        } catch {
+          feedbackEl.textContent = "Bad response";
+        }
+      };
+    }
+
+    statusEl.addEventListener("click", () => {
+      if (!connected) connect();
+    });
+    fsBtn.addEventListener("click", async () => {
+      requestWakeLock();
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          docEl.webkitRequestFullscreen();
+        }
+      } catch {}
+    });
+
+    setConnected(false);
+    loadLayout();
+    loadDiscord();
+    loadMedia();
+    loadWindows();
+    if (!mediaTickInterval) {
+      mediaTickInterval = setInterval(updateMediaWidgets, 250);
+    }
+    connect();
+    requestWakeLock();
+  </script>
+</body>
+</html>

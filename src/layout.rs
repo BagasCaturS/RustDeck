@@ -1,0 +1,305 @@
+use std::{fs, path::Path};
+
+use serde::{Deserialize, Serialize};
+
+use crate::protocol::{MediaAction, parse_hotkey, validate_app_target, validate_url};
+
+fn default_span() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WidgetKind {
+    Media,
+    MediaPlayer,
+    VolumeSlider,
+    Lyrics,
+    Hotkey,
+    OpenUrl,
+    LaunchApp,
+    WindowSwitcher,
+    Clock,
+    Timer,
+    PowerLock,
+    Discord,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetItem {
+    pub id: String,
+    pub label: String,
+    pub icon: String,
+    pub kind: WidgetKind,
+    #[serde(default)]
+    pub payload: String,
+    #[serde(default = "default_span")]
+    pub col_span: u8,
+    #[serde(default = "default_span")]
+    pub row_span: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageConfig {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub columns: u8,
+    pub widgets: Vec<WidgetItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LayoutConfig {
+    pub pages: Vec<PageConfig>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LegacyLayoutConfig {
+    columns: u8,
+    widgets: Vec<WidgetItem>,
+}
+
+impl Default for LayoutConfig {
+    fn default() -> Self {
+        Self {
+            pages: vec![
+                PageConfig {
+                    id: "home".into(),
+                    name: "Home".into(),
+                    icon: "home".into(),
+                    columns: 5,
+                    widgets: vec![
+                        WidgetItem { id: "player".into(), label: "Now Playing".into(), icon: "music".into(), kind: WidgetKind::MediaPlayer, payload: "Neon Harbor|Glass Coast".into(), col_span: 2, row_span: 3 },
+                        WidgetItem { id: "lyrics".into(), label: "Lyrics".into(), icon: "chat".into(), kind: WidgetKind::Lyrics, payload: String::new(), col_span: 3, row_span: 2 },
+                        WidgetItem { id: "vol".into(), label: "Media".into(), icon: "volup".into(), kind: WidgetKind::VolumeSlider, payload: String::new(), col_span: 3, row_span: 1 },
+                        WidgetItem { id: "clock".into(), label: "Clock".into(), icon: "clock".into(), kind: WidgetKind::Clock, payload: String::new(), col_span: 2, row_span: 1 },
+                        WidgetItem { id: "mic".into(), label: "Mic".into(), icon: "mic".into(), kind: WidgetKind::Hotkey, payload: "ctrl+shift+m".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "headset".into(), label: "Headset".into(), icon: "headphones".into(), kind: WidgetKind::Hotkey, payload: "ctrl+shift+d".into(), col_span: 1, row_span: 1 },
+                    ],
+                },
+                PageConfig {
+                    id: "controls".into(),
+                    name: "Controls".into(),
+                    icon: "sliders".into(),
+                    columns: 3,
+                    widgets: vec![
+                        WidgetItem { id: "prev".into(), label: "Prev".into(), icon: "prev".into(), kind: WidgetKind::Media, payload: "prev_track".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "play".into(), label: "Play/Pause".into(), icon: "play".into(), kind: WidgetKind::Media, payload: "play_pause".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "next".into(), label: "Next".into(), icon: "next".into(), kind: WidgetKind::Media, payload: "next_track".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "voldown".into(), label: "Vol -".into(), icon: "voldown".into(), kind: WidgetKind::Media, payload: "volume_down".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "mute".into(), label: "Mute".into(), icon: "mute".into(), kind: WidgetKind::Media, payload: "volume_mute".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "volup".into(), label: "Vol +".into(), icon: "volup".into(), kind: WidgetKind::Media, payload: "volume_up".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "timer".into(), label: "Focus 25m".into(), icon: "timer".into(), kind: WidgetKind::Timer, payload: "25".into(), col_span: 1, row_span: 1 },
+                        WidgetItem { id: "lock".into(), label: "Lock PC".into(), icon: "lock".into(), kind: WidgetKind::PowerLock, payload: String::new(), col_span: 1, row_span: 1 },
+                    ],
+                },
+                PageConfig {
+                    id: "discord".into(),
+                    name: "Discord".into(),
+                    icon: "chat".into(),
+                    columns: 1,
+                    widgets: vec![WidgetItem {
+                        id: "discord-hub".into(),
+                        label: "Discord".into(),
+                        icon: "chat".into(),
+                        kind: WidgetKind::Discord,
+                        payload: String::new(),
+                        col_span: 1,
+                        row_span: 1,
+                    }],
+                },
+            ],
+        }
+    }
+}
+
+pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
+    if cfg.pages.is_empty() || cfg.pages.len() > 12 {
+        return Err("pages count must be between 1 and 12".into());
+    }
+    for p in &cfg.pages {
+        if p.id.trim().is_empty() || p.name.trim().is_empty() {
+            return Err("page id and name cannot be empty".into());
+        }
+        if !(1..=6).contains(&p.columns) {
+            return Err("columns must be between 1 and 6".into());
+        }
+        if p.widgets.len() > 32 {
+            return Err("maximum 32 widgets per page".into());
+        }
+        for w in &p.widgets {
+            if w.id.trim().is_empty() || w.label.trim().is_empty() {
+                return Err("widget id and label cannot be empty".into());
+            }
+            if !(1..=6).contains(&w.col_span) || !(1..=6).contains(&w.row_span) {
+                return Err("widget col_span and row_span must be between 1 and 6".into());
+            }
+            match w.kind {
+                WidgetKind::Media => {
+                    if MediaAction::from_str(&w.payload).is_none() {
+                        return Err(format!("invalid media payload: {}", w.payload));
+                    }
+                }
+                WidgetKind::Hotkey => {
+                    parse_hotkey(&w.payload)?;
+                }
+                WidgetKind::OpenUrl => {
+                    validate_url(&w.payload)?;
+                }
+                WidgetKind::LaunchApp => {
+                    validate_app_target(&w.payload)?;
+                }
+                WidgetKind::MediaPlayer
+                | WidgetKind::VolumeSlider
+                | WidgetKind::Lyrics
+                | WidgetKind::WindowSwitcher
+                | WidgetKind::Clock
+                | WidgetKind::Timer
+                | WidgetKind::PowerLock
+                | WidgetKind::Discord => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn parse_layout_json(raw: &str) -> Result<LayoutConfig, String> {
+    if let Ok(cfg) = serde_json::from_str::<LayoutConfig>(raw) {
+        validate_layout(&cfg)?;
+        return Ok(cfg);
+    }
+    if let Ok(legacy) = serde_json::from_str::<LegacyLayoutConfig>(raw) {
+        let migrated = LayoutConfig {
+            pages: vec![PageConfig {
+                id: "home".into(),
+                name: "Home".into(),
+                icon: "home".into(),
+                columns: legacy.columns,
+                widgets: legacy.widgets,
+            }],
+        };
+        validate_layout(&migrated)?;
+        return Ok(migrated);
+    }
+    Err("invalid layout json".into())
+}
+
+pub fn resolve_persistent_path(file_name: &str) -> std::path::PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .map(std::path::PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.join("RemoteDeck"))
+        .or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let _ = fs::create_dir_all(&base);
+    let target = base.join(file_name);
+
+    // One-time migration from legacy CWD or exe-dir file so existing layouts are preserved.
+    if !target.exists() {
+        let mut candidates = vec![std::path::PathBuf::from(file_name)];
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            candidates.push(dir.join(file_name));
+        }
+        for legacy in candidates {
+            if legacy != target && legacy.is_file() && fs::copy(&legacy, &target).is_ok() {
+                break;
+            }
+        }
+    }
+    target
+}
+
+pub fn load_layout(path: &Path) -> LayoutConfig {
+    let bak = path.with_extension("json.bak");
+    match fs::read_to_string(path) {
+        Ok(raw) => match parse_layout_json(&raw) {
+            Ok(cfg) => cfg,
+            Err(err) => {
+                eprintln!("Warning: failed to load {}: {err}", path.display());
+                let corrupt = path.with_extension("json.corrupt.bak");
+                let _ = fs::copy(path, &corrupt);
+                if let Ok(bak_raw) = fs::read_to_string(&bak)
+                    && let Ok(cfg) = parse_layout_json(&bak_raw)
+                {
+                    eprintln!("Recovered layout from backup {}", bak.display());
+                    let _ = save_layout(path, &cfg);
+                    return cfg;
+                }
+                LayoutConfig::default()
+            }
+        },
+        Err(_) => {
+            if let Ok(bak_raw) = fs::read_to_string(&bak)
+                && let Ok(cfg) = parse_layout_json(&bak_raw)
+            {
+                let _ = save_layout(path, &cfg);
+                return cfg;
+            }
+            let default = LayoutConfig::default();
+            let _ = save_layout(path, &default);
+            default
+        }
+    }
+}
+
+pub fn save_layout(path: &Path, cfg: &LayoutConfig) -> Result<(), String> {
+    validate_layout(cfg)?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|e| format!("create dir failed: {e}"))?;
+    }
+    let raw = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
+    if path.is_file() {
+        let bak = path.with_extension("json.bak");
+        let _ = fs::copy(path, &bak);
+    }
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, &raw).map_err(|e| format!("write temp failed: {e}"))?;
+    if fs::rename(&tmp, path).is_err() {
+        fs::write(path, &raw).map_err(|e| format!("write failed: {e}"))?;
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_layout_is_valid() {
+        let cfg = LayoutConfig::default();
+        assert_eq!(cfg.pages.len(), 3);
+        assert!(validate_layout(&cfg).is_ok());
+    }
+
+    #[test]
+    fn migrates_legacy_flat_layout_with_default_spans() {
+        let raw = r#"{"columns":2,"widgets":[{"id":"p","label":"Play","icon":"play","kind":"media","payload":"play_pause"}]}"#;
+        let cfg = parse_layout_json(raw).unwrap();
+        assert_eq!(cfg.pages.len(), 1);
+        assert_eq!(cfg.pages[0].columns, 2);
+        assert_eq!(cfg.pages[0].widgets.len(), 1);
+        assert_eq!(cfg.pages[0].widgets[0].col_span, 1);
+        assert_eq!(cfg.pages[0].widgets[0].row_span, 1);
+    }
+
+    #[test]
+    fn validates_widget_spans() {
+        let mut cfg = LayoutConfig::default();
+        cfg.pages[0].widgets[0].col_span = 2;
+        cfg.pages[0].widgets[0].row_span = 3;
+        assert!(validate_layout(&cfg).is_ok());
+        cfg.pages[0].widgets[0].col_span = 0;
+        assert!(validate_layout(&cfg).is_err());
+        cfg.pages[0].widgets[0].col_span = 7;
+        assert!(validate_layout(&cfg).is_err());
+    }
+}

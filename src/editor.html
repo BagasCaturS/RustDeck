@@ -1,0 +1,1647 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RemoteDeck</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c0f14;
+      --surface: #141922;
+      --surface-raised: #1b222e;
+      --surface-hover: #222b3a;
+      --border: #293242;
+      --border-strong: #39455b;
+      --text: #edf1f7;
+      --muted: #9aa7bc;
+      --accent: #6aa6ff;
+      --accent-soft: #182942;
+      --on-accent: #09111e;
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.12);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.12);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.12);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --t-fast: 120ms ease;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--accent-soft); border: 1px solid #2b4770; color: var(--accent);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .brand-text h1 { margin: 0; font-size: 0.98rem; font-weight: 700; letter-spacing: -0.01em; }
+    .brand-text p { margin: 0; font-size: 0.76rem; color: var(--muted); }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--muted); font-size: 0.78rem; font-weight: 600;
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .status-pill.ok { color: var(--ok); border-color: #1f4f3f; background: var(--ok-soft); }
+    .status-pill.ok .status-dot { background: var(--ok); }
+    .status-pill.warn { color: var(--warn); border-color: #5c4614; background: var(--warn-soft); }
+    .status-pill.warn .status-dot { background: var(--warn); }
+    .status-pill.err { color: var(--danger); border-color: #54292c; background: var(--danger-soft); }
+    .status-pill.err .status-dot { background: var(--danger); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      height: 36px; padding: 0 13px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--surface-raised); color: var(--text);
+      font-size: 0.84rem; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap;
+      transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .btn.primary:hover:not(:disabled) { background: #82b5ff; border-color: #82b5ff; }
+    .btn.danger { color: var(--danger); }
+    .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: #54292c; }
+    .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .btn.ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); border-color: transparent; }
+    .btn.sm { height: 30px; padding: 0 9px; font-size: 0.78rem; }
+    .btn.icon-only { width: 32px; height: 32px; padding: 0; }
+    .btn.icon-only.sm { width: 28px; height: 28px; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.7rem; padding: 1px 5px; border-radius: 4px; background: rgba(9, 17, 30, 0.22); border: 1px solid rgba(9, 17, 30, 0.28); }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon { width: 18px; height: 18px; flex-shrink: 0; }
+    .icon.sm { width: 15px; height: 15px; }
+    .icon.lg { width: 22px; height: 22px; }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 268px minmax(380px, 1fr) 336px;
+      min-height: 0;
+    }
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 236px minmax(0, 1fr); }
+      .inspector-pane { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
+    }
+    @media (max-width: 740px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar-pane { border-right: 0; border-bottom: 1px solid var(--border); }
+      .topbar { padding: 12px 16px; }
+    }
+
+    .pane { display: flex; flex-direction: column; gap: 16px; padding: 16px; min-width: 0; }
+    .sidebar-pane { background: var(--surface); border-right: 1px solid var(--border); }
+    .canvas-pane { background: var(--bg); padding: 24px; gap: 16px; }
+    .inspector-pane { background: var(--surface); border-left: 1px solid var(--border); }
+
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .section-title { margin: 0; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 0; }
+
+    .page-list { display: flex; flex-direction: column; gap: 6px; }
+    .page-item {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      border-radius: var(--radius-md); border: 1px solid transparent; background: transparent;
+      color: var(--text); cursor: pointer; transition: background var(--t-fast), border-color var(--t-fast);
+    }
+    .page-item:hover { background: var(--surface-raised); }
+    .page-item.active { background: var(--accent-soft); border-color: #2f558c; }
+    .page-icon-box {
+      width: 34px; height: 34px; border-radius: 9px; background: var(--bg);
+      border: 1px solid var(--border); color: var(--muted);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .page-item.active .page-icon-box { color: var(--accent); border-color: #2f558c; }
+    .page-meta-wrap { flex: 1; min-width: 0; }
+    .page-name { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .page-sub { font-size: 0.74rem; color: var(--muted); }
+    .item-actions { display: flex; align-items: center; gap: 2px; opacity: 0.7; }
+    .page-item:hover .item-actions, .page-item.active .item-actions, .list-row:hover .item-actions, .list-row.active .item-actions { opacity: 1; }
+
+    .quick-search {
+      width: 100%; height: 32px; padding: 0 10px;
+      border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.78rem;
+      outline: none; transition: border-color var(--t-fast);
+    }
+    .quick-search:focus { border-color: var(--accent); }
+    .quick-tabs {
+      display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0;
+    }
+    .quick-tab {
+      padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--muted); font-size: 0.68rem; font-weight: 600;
+      cursor: pointer; transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+    }
+    .quick-tab:hover { color: var(--text); border-color: var(--border-strong); }
+    .quick-tab.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .quick-scroll {
+      display: flex; flex-direction: column; gap: 10px;
+      max-height: 460px; overflow-y: auto; padding-right: 2px;
+    }
+    .quick-group-label {
+      font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--muted); margin: 4px 0 4px;
+    }
+    .quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .quick-btn {
+      display: flex; align-items: center; gap: 7px; padding: 7px 8px;
+      border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg);
+      color: var(--text); font-size: 0.75rem; font-weight: 600; cursor: grab; text-align: left;
+      transition: background var(--t-fast), border-color var(--t-fast);
+    }
+    .quick-btn:active { cursor: grabbing; }
+    .quick-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .quick-btn .icon { color: var(--accent); flex-shrink: 0; }
+    .quick-btn .quick-text { display: flex; flex-direction: column; min-width: 0; }
+    .quick-btn .quick-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .quick-btn .quick-sub { font-size: 0.64rem; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .quick-btn.span-2 { grid-column: 1 / -1; }
+    .deck-frame.drop-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .preview-tile.drop-before { box-shadow: -3px 0 0 0 var(--accent); }
+
+    .canvas-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .canvas-title-group h2 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.015em; }
+    .canvas-title-group p { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+    .view-toggle { display: inline-flex; padding: 3px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); gap: 2px; }
+    .seg-btn {
+      display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+      border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+      font-size: 0.78rem; font-weight: 600; cursor: pointer;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active { background: var(--surface-raised); color: var(--text); }
+
+    .page-settings-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 12px 16px; display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(130px, 1fr) 104px; gap: 12px; align-items: end;
+    }
+    @media (max-width: 680px) { .page-settings-card { grid-template-columns: 1fr; } }
+
+    .deck-frame {
+      flex: 1; display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 16px; min-height: 320px; gap: 12px;
+    }
+    .deck-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+      grid-auto-rows: minmax(86px, auto);
+      grid-auto-flow: dense;
+      gap: 10px;
+      align-content: start;
+    }
+    @media (max-width: 560px) { .deck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+    .preview-tile {
+      position: relative;
+      min-height: 86px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: grab;
+      text-align: center;
+      user-select: none;
+      transition: background var(--t-fast), border-color var(--t-fast), transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+    }
+    .preview-tile:active { cursor: grabbing; }
+    .preview-tile:hover { background: var(--surface-raised); border-color: var(--border-strong); }
+    .preview-tile.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+    .preview-tile.is-dragging {
+      opacity: 0.25;
+      transform: scale(0.96);
+    }
+    .drop-placeholder {
+      min-height: 86px;
+      border-radius: 14px;
+      border: 2px dashed var(--accent);
+      background: var(--accent-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      user-select: none;
+      transition: transform 160ms ease;
+    }
+    .preview-tile.danger-kind .icon { color: var(--danger); }
+    .preview-tile.media-kind { background: linear-gradient(180deg, #251029 0%, #100c14 100%); border-color: #3a2334; }
+    .preview-tile.vol-kind { background: linear-gradient(90deg, #3d161b 0%, #3d161b 55%, #121015 55%, #121015 100%); border-color: #4f2a2d; }
+    .preview-tile .tile-label { font-size: 0.84rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview-tile .tile-meta { font-size: 0.7rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview-tile .tile-index { position: absolute; top: 7px; left: 9px; font-size: 0.68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .preview-tile .tile-size {
+      position: absolute; top: 6px; right: 8px; font-size: 0.66rem; font-weight: 700;
+      padding: 1px 5px; border-radius: 5px; background: rgba(12, 15, 20, 0.75);
+      border: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .resize-handle {
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      cursor: nwse-resize;
+      opacity: 0.55;
+      touch-action: none;
+    }
+    .preview-tile:hover .resize-handle,
+    .preview-tile.active .resize-handle { opacity: 1; color: var(--accent); }
+    .resize-handle svg { width: 12px; height: 12px; pointer-events: none; }
+
+    .preview-tile.add-ghost {
+      border-style: dashed; border-color: var(--border-strong); background: transparent; color: var(--muted);
+    }
+    .preview-tile.add-ghost:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+    .widget-list { display: flex; flex-direction: column; gap: 8px; }
+    .list-row {
+      display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+      border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--bg); cursor: pointer;
+    }
+    .list-row:hover { background: var(--surface-raised); }
+    .list-row.active { border-color: var(--accent); background: var(--accent-soft); }
+    .list-info { flex: 1; min-width: 0; }
+    .list-title { font-size: 0.88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-meta { font-size: 0.75rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 36px 20px; gap: 10px; color: var(--muted);
+    }
+    .empty-state h3 { margin: 0; font-size: 0.96rem; color: var(--text); }
+    .empty-state p { margin: 0; font-size: 0.82rem; max-width: 320px; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+    .span-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    input, select {
+      width: 100%; height: 38px; padding: 0 10px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.88rem; font-family: inherit;
+    }
+    input:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--border-strong); }
+    input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hint { margin: 0; font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.73rem; cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-raised); }
+    .chip.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+    .icon-picker { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+    .icon-opt {
+      height: 38px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg);
+      color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .icon-opt:hover { color: var(--text); background: var(--surface-raised); border-color: var(--border-strong); }
+    .icon-opt.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+    .inspector-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .page-item, .quick-btn, .preview-tile { transition: none; }
+    }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(6, 9, 14, 0.72); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-card {
+      width: 100%; max-width: 420px; background: var(--surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+      padding: 20px; display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .modal-head h2 { margin: 0; font-size: 1rem; font-weight: 700; }
+    .modal-sub { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
+    .qr-box {
+      width: 220px; height: 220px; margin: 0 auto; padding: 10px;
+      background: #ffffff; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .qr-box svg { width: 100%; height: 100%; display: block; }
+    .copy-row { display: flex; gap: 8px; align-items: center; }
+    .copy-input {
+      flex: 1; min-width: 0; height: 36px; padding: 0 10px;
+      border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+    }
+    .info-meta {
+      display: grid; grid-template-columns: auto 1fr; gap: 6px 12px;
+      font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px;
+    }
+    .info-meta strong { color: var(--text); font-weight: 600; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-deck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></symbol>
+      <symbol id="i-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="4"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15.5" cy="11" r="0.8"/><circle cx="17.5" cy="13" r="0.8"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="7 9 10 12 7 15"/><line x1="12" y1="15" x2="17" y2="15"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="12" rx="2"/><polygon points="17 10 22 7 22 17 17 14 17 10"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
+      <symbol id="i-voldown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+      <symbol id="i-volup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="2" x2="14" y2="2"/><circle cx="12" cy="14" r="8"/><line x1="12" y1="14" x2="15" y2="11"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="7" y1="10" x2="7.01" y2="10"/><line x1="11" y1="10" x2="11.01" y2="10"/><line x1="15" y1="10" x2="17" y2="10"/><line x1="7" y1="14" x2="17" y2="14"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a3 3 0 0 1-6 0"/><path d="M5 10v2a3 3 0 0 0 6 0"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+      <symbol id="i-mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.8"/><path d="M5 10v2a3 3 0 0 0 6 0"/><path d="M12 19v4"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
+      <symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a3 3 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></symbol>
+      <symbol id="i-grip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="14" y1="20" x2="20" y2="14"/><line x1="8" y1="20" x2="20" y2="8"/></symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h.01"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-deck"/></svg></div>
+      <div class="brand-text">
+        <h1>RemoteDeck</h1>
+        <p>Drag the bottom-right corner of any tile to resize, or adjust spans in the Inspector</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <span id="status" class="status-pill" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">Loading...</span>
+      </span>
+      <button id="connect-btn" class="btn" type="button">
+        <svg class="icon sm" aria-hidden="true"><use href="#i-qr"/></svg>
+        <span>Connect Phone</span>
+      </button>
+      <a href="/" target="_blank" rel="noopener" class="btn">
+        <svg class="icon sm" aria-hidden="true"><use href="#i-external"/></svg>
+        <span>Open Remote</span>
+      </a>
+      <button id="revert-btn" class="btn" type="button" hidden>
+        <svg class="icon sm" aria-hidden="true"><use href="#i-undo"/></svg>
+        <span>Revert</span>
+      </button>
+      <button id="save-btn" class="btn primary" type="button">
+        <svg class="icon sm" aria-hidden="true"><use href="#i-save"/></svg>
+        <span>Save &amp; Push</span>
+        <span class="kbd">Ctrl+S</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="pane sidebar-pane" aria-label="Pages and quick add">
+      <div class="section-head">
+        <h2 class="section-title">Pages</h2>
+        <button id="add-page-btn" class="btn sm" type="button">
+          <svg class="icon sm" aria-hidden="true"><use href="#i-plus"/></svg>
+          <span>Add</span>
+        </button>
+      </div>
+      <div id="page-list" class="page-list" role="navigation" aria-label="Deck pages"></div>
+
+      <hr class="divider">
+
+      <div class="section-head">
+        <h2 class="section-title">Presets</h2>
+        <span id="preset-count" class="page-sub"></span>
+      </div>
+      <input id="quick-search" class="quick-search" type="search" placeholder="Search presets..." aria-label="Search widget presets">
+      <div id="quick-tabs" class="quick-tabs" role="tablist" aria-label="Preset categories"></div>
+      <div id="quick-add" class="quick-scroll"></div>
+    </aside>
+
+    <main class="pane canvas-pane">
+      <div class="canvas-header">
+        <div class="canvas-title-group">
+          <h2 id="canvas-title">Home</h2>
+          <p id="canvas-subtitle">Click a tile to edit · Drag its corner grip to resize</p>
+        </div>
+        <div class="view-toggle" role="group" aria-label="Canvas view mode">
+          <button id="view-grid-btn" class="seg-btn active" type="button" aria-pressed="true">
+            <svg class="icon sm" aria-hidden="true"><use href="#i-deck"/></svg>
+            <span>Grid</span>
+          </button>
+          <button id="view-list-btn" class="seg-btn" type="button" aria-pressed="false">
+            <svg class="icon sm" aria-hidden="true"><use href="#i-list"/></svg>
+            <span>List</span>
+          </button>
+        </div>
+      </div>
+
+      <section id="page-settings" class="page-settings-card" aria-label="Active page settings"></section>
+
+      <section class="deck-frame" aria-label="Resizable widget preview">
+        <div id="canvas-body"></div>
+      </section>
+    </main>
+
+    <aside class="pane inspector-pane" aria-label="Widget inspector">
+      <div class="section-head">
+        <h2 class="section-title">Widget Inspector</h2>
+        <div id="inspector-actions" class="inspector-bar"></div>
+      </div>
+      <div id="inspector" class="stack"></div>
+    </aside>
+  </div>
+
+  <div id="connect-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="connect-title" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="connect-title">Connect Phone</h2>
+          <p class="modal-sub">Scan this QR code on a device connected to the same Wi-Fi</p>
+        </div>
+        <button id="connect-close-btn" class="btn ghost icon-only" type="button" aria-label="Close dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div id="connect-qr" class="qr-box" aria-label="Connection QR code">Loading...</div>
+      <div class="copy-row">
+        <input id="connect-url" class="copy-input" type="text" readonly value="" aria-label="Remote display URL">
+        <button id="connect-copy-btn" class="btn" type="button">
+          <svg class="icon sm" aria-hidden="true"><use href="#i-copy"/></svg>
+          <span id="connect-copy-label">Copy</span>
+        </button>
+      </div>
+      <div class="info-meta">
+        <span>Version</span><strong id="info-version">-</strong>
+        <span>Process ID</span><strong id="info-pid">-</strong>
+        <span>Layout file</span><strong id="info-layout">-</strong>
+        <span>Firewall</span><strong id="info-firewall">Checking...</strong>
+      </div>
+      <div class="copy-row">
+        <select id="info-ip-select" class="copy-input" aria-label="LAN IP adapter"></select>
+        <input id="info-port-input" class="copy-input" type="number" min="1024" max="65535" style="max-width:86px;flex:0 0 86px" aria-label="Server port">
+        <button id="connect-net-save-btn" class="btn sm" type="button">Save</button>
+      </div>
+      <div id="info-net-msg" class="modal-sub" hidden></div>
+      <div class="copy-row" style="justify-content:flex-end">
+        <button id="connect-regen-btn" class="btn sm danger" type="button">Regenerate Token</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const pageListEl = document.getElementById("page-list");
+    const quickAddEl = document.getElementById("quick-add");
+    const quickSearchEl = document.getElementById("quick-search");
+    const quickTabsEl = document.getElementById("quick-tabs");
+    const presetCountEl = document.getElementById("preset-count");
+    const canvasTitleEl = document.getElementById("canvas-title");
+    const canvasSubtitleEl = document.getElementById("canvas-subtitle");
+    const pageSettingsEl = document.getElementById("page-settings");
+    const deckFrameEl = document.querySelector(".deck-frame");
+    const canvasBodyEl = document.getElementById("canvas-body");
+    const inspectorActionsEl = document.getElementById("inspector-actions");
+    const inspectorEl = document.getElementById("inspector");
+    const statusEl = document.getElementById("status");
+    const statusTextEl = document.getElementById("status-text");
+    const addPageBtn = document.getElementById("add-page-btn");
+    const revertBtn = document.getElementById("revert-btn");
+    const saveBtn = document.getElementById("save-btn");
+    const viewGridBtn = document.getElementById("view-grid-btn");
+    const viewListBtn = document.getElementById("view-list-btn");
+
+    const ICONS = [
+      "home","gamepad","music","terminal","sliders","monitor","video","chat","star",
+      "play","prev","next","mute","voldown","volup","clock","timer","lock","key","link",
+      "mic","mic-off","headphones"
+    ];
+    const EXTRA_ICONS = ["deck","plus","up","down","left","right","trash","copy","list","save","undo","external","grip"];
+    const MEDIA_ACTIONS = [
+      { value: "play_pause", label: "Play / Pause" },
+      { value: "prev_track", label: "Previous Track" },
+      { value: "next_track", label: "Next Track" },
+      { value: "volume_mute", label: "Volume Mute" },
+      { value: "volume_down", label: "Volume Down" },
+      { value: "volume_up", label: "Volume Up" },
+    ];
+    const HOTKEY_PRESETS = ["win+d", "alt+tab", "ctrl+shift+m", "ctrl+shift+d", "win+shift+s", "ctrl+shift+esc"];
+    const KINDS = [
+      { value: "media_player", label: "Media Player Card", hint: "Format payload as Title|Artist (example: Neon Harbor|Glass Coast)." },
+      { value: "volume_slider", label: "Volume Bar", hint: "Interactive bar that sends volume_up/down steps and mute on icon tap." },
+      { value: "lyrics", label: "Lyrics Card", hint: "Optional lines separated by | or newline. Tap on remote to advance line." },
+      { value: "media", label: "Media / Volume Key", hint: "Single playback or volume button." },
+      { value: "hotkey", label: "Hotkey Macro", hint: "Sends a keyboard shortcut like ctrl+shift+m or win+d." },
+      { value: "open_url", label: "Open URL", hint: "Opens a link in your PC browser (http:// or https://)." },
+      { value: "clock", label: "Clock", hint: "Resize width to 2+ for large horizontal clock layout." },
+      { value: "timer", label: "Focus Timer", hint: "Countdown timer in minutes. Double-tap resets it." },
+      { value: "launch_app", label: "Launch Application", hint: "Exe name (notepad.exe, calc.exe), full path (C:\\...\\app.exe), .lnk shortcut, or URI (spotify:, ms-settings:)." },
+      { value: "window_switcher", label: "Open Windows Switcher", hint: "Displays open desktop windows so you can tap to switch apps remotely." },
+      { value: "power_lock", label: "Lock PC (Hold)", hint: "Hold 1.2s on the remote device to lock Windows." },
+      { value: "discord", label: "Discord Hub (RPC)", hint: "Requires official Discord Desktop RPC." },
+    ];
+    const PRESET_CATEGORIES = [
+      { id: "all", label: "All" },
+      { id: "apps", label: "Apps" },
+      { id: "media", label: "Media" },
+      { id: "discord", label: "Discord" },
+      { id: "system", label: "System" },
+      { id: "editing", label: "Editing" },
+      { id: "time", label: "Time" },
+      { id: "links", label: "Links" },
+      { id: "stream", label: "Stream" },
+    ];
+    const QUICK_TEMPLATES = [
+      // Apps & Window Switcher
+      { cat: "apps", label: "Open Windows", sub: "3×3 live switcher", icon: "monitor", kind: "window_switcher", payload: "", defaultLabel: "Open Windows", col_span: 3, row_span: 3, span2: true },
+      { cat: "apps", label: "Launch App", sub: "custom exe / uri", icon: "external", kind: "launch_app", payload: "notepad.exe", defaultLabel: "Launch App", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Explorer", sub: "explorer.exe", icon: "home", kind: "launch_app", payload: "explorer.exe", defaultLabel: "Explorer", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Terminal", sub: "wt.exe", icon: "terminal", kind: "launch_app", payload: "wt.exe", defaultLabel: "Terminal", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "VS Code", sub: "code", icon: "terminal", kind: "launch_app", payload: "code", defaultLabel: "VS Code", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Calculator", sub: "calc.exe", icon: "sliders", kind: "launch_app", payload: "calc.exe", defaultLabel: "Calc", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Notepad", sub: "notepad.exe", icon: "list", kind: "launch_app", payload: "notepad.exe", defaultLabel: "Notepad", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Spotify App", sub: "spotify:", icon: "music", kind: "launch_app", payload: "spotify:", defaultLabel: "Spotify", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Discord App", sub: "discord:", icon: "chat", kind: "launch_app", payload: "discord:", defaultLabel: "Discord", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Win Settings", sub: "ms-settings:", icon: "sliders", kind: "launch_app", payload: "ms-settings:", defaultLabel: "Settings", col_span: 1, row_span: 1 },
+      // Media & Audio (9)
+      { cat: "media", label: "Now Playing", sub: "2×3 live card", icon: "music", kind: "media_player", payload: "Now Playing|Waiting for media", defaultLabel: "Now Playing", col_span: 2, row_span: 3, span2: true },
+      { cat: "media", label: "Lyrics Card", sub: "3×2 synced", icon: "chat", kind: "lyrics", payload: "", defaultLabel: "Lyrics", col_span: 3, row_span: 2 },
+      { cat: "media", label: "Volume Bar", sub: "3×1 slider", icon: "volup", kind: "volume_slider", payload: "", defaultLabel: "Media", col_span: 3, row_span: 1 },
+      { cat: "media", label: "Play / Pause", sub: "media key", icon: "play", kind: "media", payload: "play_pause", defaultLabel: "Play / Pause", col_span: 1, row_span: 1 },
+      { cat: "media", label: "Previous", sub: "media key", icon: "prev", kind: "media", payload: "prev_track", defaultLabel: "Prev", col_span: 1, row_span: 1 },
+      { cat: "media", label: "Next", sub: "media key", icon: "next", kind: "media", payload: "next_track", defaultLabel: "Next", col_span: 1, row_span: 1 },
+      { cat: "media", label: "Mute", sub: "audio mute", icon: "mute", kind: "media", payload: "volume_mute", defaultLabel: "Mute", col_span: 1, row_span: 1 },
+      { cat: "media", label: "Vol Down", sub: "step down", icon: "voldown", kind: "media", payload: "volume_down", defaultLabel: "Vol -", col_span: 1, row_span: 1 },
+      { cat: "media", label: "Vol Up", sub: "step up", icon: "volup", kind: "media", payload: "volume_up", defaultLabel: "Vol +", col_span: 1, row_span: 1 },
+
+      // Discord & Voice (5)
+      { cat: "discord", label: "Mic Mute", sub: "ctrl+shift+m", icon: "mic", kind: "hotkey", payload: "ctrl+shift+m", defaultLabel: "Mic", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Deafen", sub: "ctrl+shift+d", icon: "headphones", kind: "hotkey", payload: "ctrl+shift+d", defaultLabel: "Headset", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Push to Talk", sub: "f9", icon: "mic-off", kind: "hotkey", payload: "f9", defaultLabel: "PTT", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Discord Web", sub: "open url", icon: "link", kind: "open_url", payload: "https://discord.com/app", defaultLabel: "Discord Web", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Discord Hub (RPC)", sub: "3×2 live", icon: "chat", kind: "discord", payload: "", defaultLabel: "Discord", col_span: 3, row_span: 2, span2: true },
+
+      // Windows & System (8)
+      { cat: "system", label: "Show Desktop", sub: "win+d", icon: "monitor", kind: "hotkey", payload: "win+d", defaultLabel: "Desktop", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Alt + Tab", sub: "switch app", icon: "sliders", kind: "hotkey", payload: "alt+tab", defaultLabel: "Alt+Tab", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Task Manager", sub: "ctrl+shift+esc", icon: "terminal", kind: "hotkey", payload: "ctrl+shift+esc", defaultLabel: "Task Mgr", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Screenshot", sub: "win+shift+s", icon: "video", kind: "hotkey", payload: "win+shift+s", defaultLabel: "Snip", col_span: 1, row_span: 1 },
+      { cat: "system", label: "File Explorer", sub: "win+e", icon: "home", kind: "hotkey", payload: "win+e", defaultLabel: "Files", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Clipboard", sub: "win+v", icon: "copy", kind: "hotkey", payload: "win+v", defaultLabel: "Clipboard", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Settings", sub: "win+i", icon: "sliders", kind: "hotkey", payload: "win+i", defaultLabel: "Settings", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Lock PC", sub: "hold 1.2s", icon: "lock", kind: "power_lock", payload: "", defaultLabel: "Lock PC", col_span: 1, row_span: 1 },
+
+      // Editing & Productivity (8)
+      { cat: "editing", label: "Undo", sub: "ctrl+z", icon: "undo", kind: "hotkey", payload: "ctrl+z", defaultLabel: "Undo", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Redo", sub: "ctrl+y", icon: "key", kind: "hotkey", payload: "ctrl+y", defaultLabel: "Redo", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Copy", sub: "ctrl+c", icon: "copy", kind: "hotkey", payload: "ctrl+c", defaultLabel: "Copy", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Paste", sub: "ctrl+v", icon: "key", kind: "hotkey", payload: "ctrl+v", defaultLabel: "Paste", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Find", sub: "ctrl+f", icon: "key", kind: "hotkey", payload: "ctrl+f", defaultLabel: "Find", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Save", sub: "ctrl+s", icon: "save", kind: "hotkey", payload: "ctrl+s", defaultLabel: "Save", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "New Tab", sub: "ctrl+t", icon: "plus", kind: "hotkey", payload: "ctrl+t", defaultLabel: "New Tab", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Close Tab", sub: "ctrl+w", icon: "trash", kind: "hotkey", payload: "ctrl+w", defaultLabel: "Close Tab", col_span: 1, row_span: 1 },
+
+      // Time & Focus (5)
+      { cat: "time", label: "Clock Wide", sub: "2×1 large", icon: "clock", kind: "clock", payload: "", defaultLabel: "Clock", col_span: 2, row_span: 1 },
+      { cat: "time", label: "Clock Tile", sub: "1×1 compact", icon: "clock", kind: "clock", payload: "", defaultLabel: "Clock", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Focus 25m", sub: "pomodoro", icon: "timer", kind: "timer", payload: "25", defaultLabel: "Focus 25m", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Break 5m", sub: "short break", icon: "timer", kind: "timer", payload: "5", defaultLabel: "Break 5m", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Sprint 50m", sub: "deep work", icon: "timer", kind: "timer", payload: "50", defaultLabel: "Sprint 50m", col_span: 1, row_span: 1 },
+
+      // Quick Links (5)
+      { cat: "links", label: "YT Music", sub: "music.youtube", icon: "music", kind: "open_url", payload: "https://music.youtube.com", defaultLabel: "YT Music", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Spotify Web", sub: "open.spotify", icon: "music", kind: "open_url", payload: "https://open.spotify.com", defaultLabel: "Spotify", col_span: 1, row_span: 1 },
+      { cat: "links", label: "YouTube", sub: "youtube.com", icon: "video", kind: "open_url", payload: "https://youtube.com", defaultLabel: "YouTube", col_span: 1, row_span: 1 },
+      { cat: "links", label: "GitHub", sub: "github.com", icon: "link", kind: "open_url", payload: "https://github.com", defaultLabel: "GitHub", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Gmail", sub: "mail.google", icon: "star", kind: "open_url", payload: "https://mail.google.com", defaultLabel: "Gmail", col_span: 1, row_span: 1 },
+
+      // Streaming & Capture (3)
+      { cat: "stream", label: "OBS Record", sub: "ctrl+shift+r", icon: "video", kind: "hotkey", payload: "ctrl+shift+r", defaultLabel: "Record", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "OBS Mute", sub: "f10", icon: "mute", kind: "hotkey", payload: "f10", defaultLabel: "OBS Mute", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "Fullscreen", sub: "f11", icon: "monitor", kind: "hotkey", payload: "f11", defaultLabel: "Fullscreen", col_span: 1, row_span: 1 },
+    ];
+
+    let layout = { pages: [] };
+    let selectedPageIndex = 0;
+    let selectedIndex = 0;
+    let viewMode = "grid";
+    let dirty = false;
+    let activePresetCat = "all";
+    let presetSearch = "";
+    let draggedPresetIdx = null;
+    let draggedWidgetIdx = null;
+    let dragPlaceholderEl = null;
+
+    function getDragPlaceholder(colSpan, rowSpan) {
+      if (!dragPlaceholderEl) {
+        dragPlaceholderEl = document.createElement("div");
+        dragPlaceholderEl.className = "drop-placeholder";
+        dragPlaceholderEl.textContent = "Drop here";
+      }
+      const p = currentPage();
+      const maxCols = p ? p.columns : 5;
+      const cs = Math.max(1, Math.min(maxCols, Number(colSpan) || 1));
+      const rs = Math.max(1, Math.min(6, Number(rowSpan) || 1));
+      dragPlaceholderEl.style.gridColumn = `span ${cs}`;
+      dragPlaceholderEl.style.gridRow = `span ${rs}`;
+      return dragPlaceholderEl;
+    }
+
+    function clearDragState() {
+      if (dragPlaceholderEl && dragPlaceholderEl.parentNode) {
+        dragPlaceholderEl.parentNode.removeChild(dragPlaceholderEl);
+      }
+      for (const el of canvasBodyEl.querySelectorAll(".is-dragging, .drop-before")) {
+        el.classList.remove("is-dragging", "drop-before");
+      }
+      if (deckFrameEl) deckFrameEl.classList.remove("drop-active");
+      draggedWidgetIdx = null;
+      draggedPresetIdx = null;
+    }
+
+    function computePlaceholderIndex(grid) {
+      if (!grid || !dragPlaceholderEl || dragPlaceholderEl.parentNode !== grid) return -1;
+      let idx = 0;
+      for (const child of grid.children) {
+        if (child === dragPlaceholderEl) return idx;
+        if (child.classList.contains("add-ghost")) return idx;
+        if (child.classList.contains("preview-tile") && !child.classList.contains("is-dragging")) {
+          idx++;
+        }
+      }
+      return idx;
+    }
+
+    function commitDragDrop(grid) {
+      const p = currentPage();
+      if (!p) { clearDragState(); return; }
+      const targetIdx = computePlaceholderIndex(grid);
+
+      if (draggedWidgetIdx !== null) {
+        const fromIdx = draggedWidgetIdx;
+        clearDragState();
+        if (targetIdx >= 0 && targetIdx !== fromIdx && targetIdx <= p.widgets.length - 1) {
+          const [item] = p.widgets.splice(fromIdx, 1);
+          p.widgets.splice(targetIdx, 0, item);
+          selectedIndex = targetIdx;
+          markDirty();
+        }
+        renderAll();
+        return;
+      }
+
+      if (draggedPresetIdx !== null) {
+        const tplIdx = draggedPresetIdx;
+        clearDragState();
+        addWidgetFromTemplate(QUICK_TEMPLATES[tplIdx], targetIdx >= 0 ? targetIdx : undefined);
+        return;
+      }
+
+      clearDragState();
+    }
+
+    function svgIcon(name, sizeClass) {
+      const safe = ICONS.includes(name) || EXTRA_ICONS.includes(name) ? name : "key";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "icon" + (sizeClass ? " " + sizeClass : ""));
+      svg.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", `#i-${safe}`);
+      svg.appendChild(use);
+      return svg;
+    }
+
+    function setStatus(text, cls, isDirty) {
+      statusTextEl.textContent = text;
+      statusEl.className = "status-pill" + (cls ? " " + cls : "");
+      if (typeof isDirty === "boolean") {
+        dirty = isDirty;
+        revertBtn.hidden = !dirty;
+      }
+    }
+
+    function markDirty() { setStatus("Unsaved changes", "warn", true); }
+    function currentPage() { return layout.pages[selectedPageIndex] || null; }
+
+    function normalizeWidget(w) {
+      return {
+        ...w,
+        col_span: Math.max(1, Math.min(6, Number(w.col_span) || 1)),
+        row_span: Math.max(1, Math.min(6, Number(w.row_span) || 1)),
+      };
+    }
+
+    function normalizeLayout(raw) {
+      const pages = (raw && Array.isArray(raw.pages))
+        ? raw.pages
+        : [{ id: "home", name: "Home", icon: "home", columns: (raw && raw.columns) || 5, widgets: (raw && Array.isArray(raw.widgets)) ? raw.widgets : [] }];
+      return {
+        pages: pages.map((p) => ({
+          ...p,
+          columns: Math.max(1, Math.min(6, Number(p.columns) || 5)),
+          widgets: Array.isArray(p.widgets) ? p.widgets.map(normalizeWidget) : [],
+        })),
+      };
+    }
+
+    function addWidgetFromTemplate(tpl, insertIdx) {
+      const p = currentPage();
+      if (!p || !tpl) return;
+      if (p.widgets.length >= 32) { setStatus("Max 32 widgets per page", "err"); return; }
+      const item = {
+        id: "w_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        label: tpl.defaultLabel,
+        icon: tpl.icon,
+        kind: tpl.kind,
+        payload: tpl.payload,
+        col_span: Math.min(p.columns, tpl.col_span || 1),
+        row_span: tpl.row_span || 1,
+      };
+      if (typeof insertIdx === "number" && insertIdx >= 0 && insertIdx <= p.widgets.length) {
+        p.widgets.splice(insertIdx, 0, item);
+        selectedIndex = insertIdx;
+      } else {
+        p.widgets.push(item);
+        selectedIndex = p.widgets.length - 1;
+      }
+      markDirty();
+      renderAll();
+    }
+
+    function moveWidget(from, to) {
+      const p = currentPage();
+      if (!p || to < 0 || to >= p.widgets.length) return;
+      const [item] = p.widgets.splice(from, 1);
+      p.widgets.splice(to, 0, item);
+      selectedIndex = to;
+      markDirty();
+      renderCanvas();
+      renderInspector();
+      renderPages();
+    }
+
+    function duplicateSelectedWidget() {
+      const p = currentPage();
+      if (!p || !p.widgets[selectedIndex]) return;
+      if (p.widgets.length >= 32) { setStatus("Max 32 widgets per page", "err"); return; }
+      const orig = p.widgets[selectedIndex];
+      p.widgets.splice(selectedIndex + 1, 0, {
+        ...orig,
+        id: "w_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        label: `${orig.label} Copy`,
+      });
+      selectedIndex++;
+      markDirty();
+      renderAll();
+    }
+
+    function deleteWidget(idx) {
+      const p = currentPage();
+      if (!p) return;
+      p.widgets.splice(idx, 1);
+      selectedIndex = Math.max(0, Math.min(selectedIndex, p.widgets.length - 1));
+      markDirty();
+      renderAll();
+    }
+
+    function renderQuickTabs() {
+      if (!quickTabsEl) return;
+      quickTabsEl.replaceChildren();
+      for (const cat of PRESET_CATEGORIES) {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "quick-tab" + (activePresetCat === cat.id ? " active" : "");
+        tab.textContent = cat.label;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", activePresetCat === cat.id ? "true" : "false");
+        tab.onclick = () => {
+          activePresetCat = cat.id;
+          renderQuickTabs();
+          renderQuickAdd();
+        };
+        quickTabsEl.appendChild(tab);
+      }
+    }
+
+    function makePresetButton(tpl, globalIdx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.draggable = true;
+      btn.className = "quick-btn" + (tpl.span2 ? " span-2" : "");
+      btn.title = `Click or drag to add "${tpl.label}" (${tpl.col_span || 1}×${tpl.row_span || 1})`;
+
+      const textWrap = document.createElement("span");
+      textWrap.className = "quick-text";
+      const title = document.createElement("span");
+      title.className = "quick-title";
+      title.textContent = tpl.label;
+      textWrap.appendChild(title);
+      if (tpl.sub) {
+        const sub = document.createElement("span");
+        sub.className = "quick-sub";
+        sub.textContent = tpl.sub;
+        textWrap.appendChild(sub);
+      }
+
+      btn.append(svgIcon(tpl.icon, "sm"), textWrap);
+      btn.onclick = () => addWidgetFromTemplate(tpl);
+      btn.ondragstart = (e) => {
+        draggedPresetIdx = globalIdx;
+        if (e.dataTransfer) {
+          e.dataTransfer.setData("text/plain", String(globalIdx));
+          e.dataTransfer.effectAllowed = "copy";
+        }
+      };
+      btn.ondragend = () => {
+        draggedPresetIdx = null;
+        if (deckFrameEl) deckFrameEl.classList.remove("drop-active");
+        for (const el of canvasBodyEl.querySelectorAll(".drop-before")) el.classList.remove("drop-before");
+      };
+      return btn;
+    }
+
+    function renderQuickAdd() {
+      renderQuickTabs();
+      quickAddEl.replaceChildren();
+      const q = (presetSearch || "").trim().toLowerCase();
+
+      const matches = [];
+      QUICK_TEMPLATES.forEach((tpl, idx) => {
+        if (activePresetCat !== "all" && tpl.cat !== activePresetCat) return;
+        if (q) {
+          const hay = `${tpl.label} ${tpl.sub || ""} ${tpl.kind} ${tpl.payload} ${tpl.cat}`.toLowerCase();
+          if (!hay.includes(q)) return;
+        }
+        matches.push({ tpl, idx });
+      });
+
+      if (presetCountEl) presetCountEl.textContent = String(matches.length);
+
+      if (matches.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "page-sub";
+        empty.textContent = "No matching presets.";
+        quickAddEl.appendChild(empty);
+        return;
+      }
+
+      if (activePresetCat === "all" && !q) {
+        for (const cat of PRESET_CATEGORIES) {
+          if (cat.id === "all") continue;
+          const group = matches.filter((m) => m.tpl.cat === cat.id);
+          if (!group.length) continue;
+          const lbl = document.createElement("div");
+          lbl.className = "quick-group-label";
+          lbl.textContent = cat.label;
+          const grid = document.createElement("div");
+          grid.className = "quick-grid";
+          for (const m of group) grid.appendChild(makePresetButton(m.tpl, m.idx));
+          quickAddEl.append(lbl, grid);
+        }
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "quick-grid";
+        for (const m of matches) grid.appendChild(makePresetButton(m.tpl, m.idx));
+        quickAddEl.appendChild(grid);
+      }
+    }
+
+    function renderPages() {
+      pageListEl.replaceChildren();
+      layout.pages.forEach((p, idx) => {
+        const row = document.createElement("div");
+        row.className = "page-item" + (idx === selectedPageIndex ? " active" : "");
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.setAttribute("aria-current", idx === selectedPageIndex ? "page" : "false");
+        const select = () => { selectedPageIndex = idx; selectedIndex = 0; renderAll(); };
+        row.onclick = select;
+        row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } };
+
+        const iconBox = document.createElement("span");
+        iconBox.className = "page-icon-box";
+        iconBox.appendChild(svgIcon(p.icon));
+
+        const metaWrap = document.createElement("div");
+        metaWrap.className = "page-meta-wrap";
+        const name = document.createElement("div");
+        name.className = "page-name";
+        name.textContent = p.name || "Untitled";
+        const sub = document.createElement("div");
+        sub.className = "page-sub";
+        sub.textContent = `${p.columns} cols · ${p.widgets.length} tile${p.widgets.length === 1 ? "" : "s"}`;
+        metaWrap.append(name, sub);
+
+        const acts = document.createElement("div");
+        acts.className = "item-actions";
+        const up = document.createElement("button");
+        up.type = "button"; up.className = "btn ghost icon-only sm"; up.title = "Move page up";
+        up.disabled = idx === 0; up.appendChild(svgIcon("up", "sm"));
+        up.onclick = (e) => {
+          e.stopPropagation();
+          [layout.pages[idx - 1], layout.pages[idx]] = [layout.pages[idx], layout.pages[idx - 1]];
+          selectedPageIndex = selectedPageIndex === idx ? idx - 1 : (selectedPageIndex === idx - 1 ? idx : selectedPageIndex);
+          markDirty(); renderPages();
+        };
+        const dn = document.createElement("button");
+        dn.type = "button"; dn.className = "btn ghost icon-only sm"; dn.title = "Move page down";
+        dn.disabled = idx >= layout.pages.length - 1; dn.appendChild(svgIcon("down", "sm"));
+        dn.onclick = (e) => {
+          e.stopPropagation();
+          [layout.pages[idx + 1], layout.pages[idx]] = [layout.pages[idx], layout.pages[idx + 1]];
+          selectedPageIndex = selectedPageIndex === idx ? idx + 1 : (selectedPageIndex === idx + 1 ? idx : selectedPageIndex);
+          markDirty(); renderPages();
+        };
+        const del = document.createElement("button");
+        del.type = "button"; del.className = "btn ghost danger icon-only sm"; del.title = "Delete page";
+        del.disabled = layout.pages.length <= 1; del.appendChild(svgIcon("trash", "sm"));
+        del.onclick = (e) => {
+          e.stopPropagation();
+          if (layout.pages.length <= 1) return;
+          layout.pages.splice(idx, 1);
+          selectedPageIndex = Math.max(0, Math.min(selectedPageIndex, layout.pages.length - 1));
+          selectedIndex = 0; markDirty(); renderAll();
+        };
+        acts.append(up, dn, del);
+        row.append(iconBox, metaWrap, acts);
+        pageListEl.appendChild(row);
+      });
+    }
+
+    function renderPageSettings() {
+      pageSettingsEl.replaceChildren();
+      const p = currentPage();
+      if (!p) return;
+
+      const nameField = document.createElement("label");
+      nameField.className = "field";
+      nameField.textContent = "Page Name";
+      const nameInput = document.createElement("input");
+      nameInput.value = p.name;
+      nameInput.oninput = () => { p.name = nameInput.value; canvasTitleEl.textContent = p.name || "Untitled"; markDirty(); renderPages(); };
+      nameField.appendChild(nameInput);
+
+      const iconField = document.createElement("label");
+      iconField.className = "field";
+      iconField.textContent = "Rail Icon";
+      const iconSelect = document.createElement("select");
+      for (const ic of ICONS) {
+        const opt = document.createElement("option"); opt.value = ic; opt.textContent = ic; iconSelect.appendChild(opt);
+      }
+      iconSelect.value = p.icon;
+      iconSelect.onchange = () => { p.icon = iconSelect.value; markDirty(); renderPages(); };
+      iconField.appendChild(iconSelect);
+
+      const colsField = document.createElement("label");
+      colsField.className = "field";
+      colsField.textContent = "Columns";
+      const colsSelect = document.createElement("select");
+      for (let c = 1; c <= 6; c++) {
+        const opt = document.createElement("option"); opt.value = String(c); opt.textContent = `${c} col${c === 1 ? "" : "s"}`; colsSelect.appendChild(opt);
+      }
+      colsSelect.value = String(p.columns);
+      colsSelect.onchange = () => {
+        p.columns = parseInt(colsSelect.value, 10) || 5;
+        markDirty(); renderPages(); renderCanvas(); renderInspector();
+      };
+      colsField.appendChild(colsSelect);
+
+      pageSettingsEl.append(nameField, iconField, colsField);
+    }
+
+    function kindSummary(w) {
+      if (w.kind === "media_player") return (w.payload || "Now Playing").replace("|", " · ");
+      if (w.kind === "volume_slider") return "Drag volume bar";
+      if (w.kind === "lyrics") return "Lyrics display";
+      if (w.kind === "media") return w.payload || "play_pause";
+      if (w.kind === "hotkey") return w.payload || "hotkey";
+      if (w.kind === "open_url") { try { return new URL(w.payload).hostname; } catch { return w.payload || "URL"; } }
+      if (w.kind === "timer") return `${w.payload || "25"}m timer`;
+      if (w.kind === "clock") return (w.col_span >= 2 ? "Wide clock" : "Clock");
+      if (w.kind === "power_lock") return "Hold 1.2s";
+      if (w.kind === "discord") return "RPC card";
+      return w.kind;
+    }
+
+    function attachResizeHandle(tile, w, idx, page, grid) {
+      const handle = document.createElement("div");
+      handle.className = "resize-handle";
+      handle.title = "Drag to resize";
+      handle.appendChild(svgIcon("grip", "sm"));
+
+      handle.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        selectedIndex = idx;
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startCols = w.col_span || 1;
+        const startRows = w.row_span || 1;
+        const gridRect = grid.getBoundingClientRect();
+        const colWidth = gridRect.width / Math.max(1, page.columns);
+        const rowHeight = 96;
+        const sizeBadge = tile.querySelector(".tile-size");
+
+        handle.setPointerCapture(e.pointerId);
+
+        const onMove = (ev) => {
+          const dCols = Math.round((ev.clientX - startX) / Math.max(52, colWidth));
+          const dRows = Math.round((ev.clientY - startY) / rowHeight);
+          const nextC = Math.max(1, Math.min(page.columns, startCols + dCols));
+          const nextR = Math.max(1, Math.min(6, startRows + dRows));
+          if (nextC !== w.col_span || nextR !== w.row_span) {
+            w.col_span = nextC;
+            w.row_span = nextR;
+            tile.style.gridColumn = `span ${nextC}`;
+            tile.style.gridRow = `span ${nextR}`;
+            if (sizeBadge) sizeBadge.textContent = `${nextC}×${nextR}`;
+            markDirty();
+          }
+        };
+
+        const onUp = () => {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          renderCanvas();
+          renderInspector();
+        };
+
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+
+      tile.appendChild(handle);
+    }
+
+    function renderCanvas() {
+      const p = currentPage();
+      canvasBodyEl.replaceChildren();
+      if (!p) return;
+
+      canvasTitleEl.textContent = p.name || "Untitled";
+      canvasSubtitleEl.textContent = `${p.widgets.length} of 32 tiles · ${p.columns} columns · Drag corner grip to resize`;
+      viewGridBtn.classList.toggle("active", viewMode === "grid");
+      viewListBtn.classList.toggle("active", viewMode === "list");
+
+      if (p.widgets.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.appendChild(svgIcon("deck", "lg"));
+        const h = document.createElement("h3"); h.textContent = "This page is empty";
+        const d = document.createElement("p"); d.textContent = "Pick a template from Quick Add on the left to start building your resizable Bento grid.";
+        empty.append(h, d);
+        canvasBodyEl.appendChild(empty);
+        return;
+      }
+
+      if (viewMode === "grid") {
+        const grid = document.createElement("div");
+        grid.className = "deck-grid";
+        grid.style.setProperty("--cols", String(p.columns));
+
+        p.widgets.forEach((w, idx) => {
+          const cs = Math.max(1, Math.min(p.columns, w.col_span || 1));
+          const rs = Math.max(1, Math.min(6, w.row_span || 1));
+          const tile = document.createElement("div");
+          tile.className = "preview-tile"
+            + (idx === selectedIndex ? " active" : "")
+            + (w.kind === "power_lock" ? " danger-kind" : "")
+            + (w.kind === "media_player" ? " media-kind" : "")
+            + (w.kind === "volume_slider" ? " vol-kind" : "");
+          tile.style.gridColumn = `span ${cs}`;
+          tile.style.gridRow = `span ${rs}`;
+          tile.tabIndex = 0;
+          tile.setAttribute("role", "button");
+          tile.setAttribute("aria-label", `${w.label} ${cs} by ${rs}`);
+          tile.draggable = true;
+          tile.onclick = () => { selectedIndex = idx; renderCanvas(); renderInspector(); };
+          tile.ondragstart = (e) => {
+            if (e.target && e.target.closest && e.target.closest(".resize-handle")) {
+              e.preventDefault();
+              return;
+            }
+            draggedWidgetIdx = idx;
+            draggedPresetIdx = null;
+            if (e.dataTransfer) {
+              e.dataTransfer.setData("text/plain", `tile:${idx}`);
+              e.dataTransfer.effectAllowed = "move";
+            }
+            const ph = getDragPlaceholder(cs, rs);
+            requestAnimationFrame(() => {
+              if (draggedWidgetIdx !== idx) return;
+              tile.classList.add("is-dragging");
+              if (tile.parentNode === grid) {
+                grid.insertBefore(ph, tile.nextSibling);
+              }
+              if (deckFrameEl) deckFrameEl.classList.add("drop-active");
+            });
+          };
+          tile.ondragend = () => {
+            clearDragState();
+          };
+          tile.ondragover = (e) => {
+            if (draggedWidgetIdx === null && draggedPresetIdx === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = draggedWidgetIdx !== null ? "move" : "copy";
+            if (draggedWidgetIdx === idx) return;
+
+            let phCols = cs;
+            let phRows = rs;
+            if (draggedWidgetIdx !== null && p.widgets[draggedWidgetIdx]) {
+              phCols = p.widgets[draggedWidgetIdx].col_span || 1;
+              phRows = p.widgets[draggedWidgetIdx].row_span || 1;
+            } else if (draggedPresetIdx !== null && QUICK_TEMPLATES[draggedPresetIdx]) {
+              phCols = QUICK_TEMPLATES[draggedPresetIdx].col_span || 1;
+              phRows = QUICK_TEMPLATES[draggedPresetIdx].row_span || 1;
+            }
+            const ph = getDragPlaceholder(phCols, phRows);
+            const rect = tile.getBoundingClientRect();
+            const insertBefore = (e.clientX < rect.left + rect.width / 2) || (e.clientY < rect.top + rect.height * 0.25);
+            const refNode = insertBefore ? tile : tile.nextSibling;
+            if (refNode !== ph) {
+              grid.insertBefore(ph, refNode);
+            }
+            if (deckFrameEl) deckFrameEl.classList.add("drop-active");
+          };
+          tile.ondrop = (e) => {
+            if (draggedWidgetIdx === null && draggedPresetIdx === null) return;
+            e.preventDefault();
+            e.stopPropagation();
+            commitDragDrop(grid);
+          };
+
+          const idxBadge = document.createElement("span");
+          idxBadge.className = "tile-index";
+          idxBadge.textContent = String(idx + 1);
+          const sizeBadge = document.createElement("span");
+          sizeBadge.className = "tile-size";
+          sizeBadge.textContent = `${cs}×${rs}`;
+          const tl = document.createElement("span");
+          tl.className = "tile-label";
+          tl.textContent = w.label || "Untitled";
+          const tm = document.createElement("span");
+          tm.className = "tile-meta";
+          tm.textContent = kindSummary(w);
+
+          tile.append(idxBadge, sizeBadge, svgIcon(w.icon || "key", "lg"), tl, tm);
+          attachResizeHandle(tile, w, idx, p, grid);
+          grid.appendChild(tile);
+        });
+
+        if (p.widgets.length < 32) {
+          const ghost = document.createElement("button");
+          ghost.type = "button";
+          ghost.className = "preview-tile add-ghost";
+          ghost.onclick = () => addWidgetFromTemplate(QUICK_TEMPLATES[5]);
+          const gl = document.createElement("span");
+          gl.className = "tile-label";
+          gl.textContent = "Add Tile";
+          ghost.append(svgIcon("plus", "lg"), gl);
+          grid.appendChild(ghost);
+        }
+        canvasBodyEl.appendChild(grid);
+      } else {
+        const list = document.createElement("div");
+        list.className = "widget-list";
+        p.widgets.forEach((w, idx) => {
+          const row = document.createElement("div");
+          row.className = "list-row" + (idx === selectedIndex ? " active" : "");
+          row.onclick = () => { selectedIndex = idx; renderCanvas(); renderInspector(); };
+          const iconBox = document.createElement("span");
+          iconBox.className = "page-icon-box";
+          iconBox.appendChild(svgIcon(w.icon || "key"));
+          const info = document.createElement("div");
+          info.className = "list-info";
+          const t = document.createElement("div"); t.className = "list-title"; t.textContent = w.label || "Untitled";
+          const m = document.createElement("div"); m.className = "list-meta"; m.textContent = `${w.col_span}×${w.row_span} · ${w.kind} · ${kindSummary(w)}`;
+          info.append(t, m);
+
+          const acts = document.createElement("div");
+          acts.className = "item-actions";
+          const up = document.createElement("button"); up.type = "button"; up.className = "btn ghost icon-only sm"; up.disabled = idx === 0; up.appendChild(svgIcon("up", "sm")); up.onclick = (e) => { e.stopPropagation(); moveWidget(idx, idx - 1); };
+          const dn = document.createElement("button"); dn.type = "button"; dn.className = "btn ghost icon-only sm"; dn.disabled = idx >= p.widgets.length - 1; dn.appendChild(svgIcon("down", "sm")); dn.onclick = (e) => { e.stopPropagation(); moveWidget(idx, idx + 1); };
+          const del = document.createElement("button"); del.type = "button"; del.className = "btn ghost danger icon-only sm"; del.appendChild(svgIcon("trash", "sm")); del.onclick = (e) => { e.stopPropagation(); deleteWidget(idx); };
+          acts.append(up, dn, del);
+          row.append(iconBox, info, acts);
+          list.appendChild(row);
+        });
+        canvasBodyEl.appendChild(list);
+      }
+    }
+
+    function renderInspector() {
+      inspectorEl.replaceChildren();
+      inspectorActionsEl.replaceChildren();
+      const p = currentPage();
+      const w = p && p.widgets[selectedIndex];
+      if (!w) {
+        const empty = document.createElement("p");
+        empty.className = "hint";
+        empty.textContent = "Select a tile on the grid or add a new one from Quick Add.";
+        inspectorEl.appendChild(empty);
+        return;
+      }
+
+      const prevBtn = document.createElement("button"); prevBtn.type = "button"; prevBtn.className = "btn ghost icon-only sm"; prevBtn.disabled = selectedIndex <= 0; prevBtn.appendChild(svgIcon("left", "sm")); prevBtn.onclick = () => moveWidget(selectedIndex, selectedIndex - 1);
+      const nextBtn = document.createElement("button"); nextBtn.type = "button"; nextBtn.className = "btn ghost icon-only sm"; nextBtn.disabled = selectedIndex >= p.widgets.length - 1; nextBtn.appendChild(svgIcon("right", "sm")); nextBtn.onclick = () => moveWidget(selectedIndex, selectedIndex + 1);
+      const dupBtn = document.createElement("button"); dupBtn.type = "button"; dupBtn.className = "btn ghost icon-only sm"; dupBtn.appendChild(svgIcon("copy", "sm")); dupBtn.onclick = duplicateSelectedWidget;
+      const delBtn = document.createElement("button"); delBtn.type = "button"; delBtn.className = "btn ghost danger icon-only sm"; delBtn.appendChild(svgIcon("trash", "sm")); delBtn.onclick = () => deleteWidget(selectedIndex);
+      inspectorActionsEl.append(prevBtn, nextBtn, dupBtn, delBtn);
+
+      const labelField = document.createElement("label");
+      labelField.className = "field"; labelField.textContent = "Button Label";
+      const labelInput = document.createElement("input"); labelInput.value = w.label;
+      labelInput.oninput = () => { w.label = labelInput.value; markDirty(); renderCanvas(); };
+      labelField.appendChild(labelInput);
+
+      // Resize controls (Width x Height)
+      const spanRow = document.createElement("div");
+      spanRow.className = "span-row";
+      const colField = document.createElement("label");
+      colField.className = "field"; colField.textContent = "Width (Columns)";
+      const colSel = document.createElement("select");
+      for (let c = 1; c <= 6; c++) {
+        const opt = document.createElement("option"); opt.value = String(c); opt.textContent = `${c} col${c === 1 ? "" : "s"}`; colSel.appendChild(opt);
+      }
+      colSel.value = String(w.col_span || 1);
+      colSel.onchange = () => { w.col_span = parseInt(colSel.value, 10) || 1; markDirty(); renderCanvas(); };
+      colField.appendChild(colSel);
+
+      const rowField = document.createElement("label");
+      rowField.className = "field"; rowField.textContent = "Height (Rows)";
+      const rowSel = document.createElement("select");
+      for (let r = 1; r <= 6; r++) {
+        const opt = document.createElement("option"); opt.value = String(r); opt.textContent = `${r} row${r === 1 ? "" : "s"}`; rowSel.appendChild(opt);
+      }
+      rowSel.value = String(w.row_span || 1);
+      rowSel.onchange = () => { w.row_span = parseInt(rowSel.value, 10) || 1; markDirty(); renderCanvas(); };
+      rowField.appendChild(rowSel);
+      spanRow.append(colField, rowField);
+
+      const kindField = document.createElement("label");
+      kindField.className = "field"; kindField.textContent = "Action Type";
+      const kindSelect = document.createElement("select");
+      for (const k of KINDS) {
+        const opt = document.createElement("option"); opt.value = k.value; opt.textContent = k.label; kindSelect.appendChild(opt);
+      }
+      kindSelect.value = w.kind;
+      kindSelect.onchange = () => {
+        w.kind = kindSelect.value;
+        if (w.kind === "media") w.payload = "play_pause";
+        else if (w.kind === "media_player") { w.payload = "Neon Harbor|Glass Coast"; w.col_span = Math.min(p.columns, 2); w.row_span = 3; }
+        else if (w.kind === "volume_slider") { w.payload = ""; w.col_span = Math.min(p.columns, 3); w.row_span = 1; }
+        else if (w.kind === "lyrics") { w.payload = ""; w.col_span = Math.min(p.columns, 3); w.row_span = 2; }
+        else if (w.kind === "hotkey") w.payload = "win+d";
+        else if (w.kind === "open_url") w.payload = "https://github.com";
+        else if (w.kind === "launch_app") w.payload = "notepad.exe";
+        else if (w.kind === "window_switcher") { w.payload = ""; w.col_span = Math.min(p.columns, 3); w.row_span = 3; }
+        else if (w.kind === "timer") w.payload = "25";
+        else w.payload = "";
+        markDirty(); renderCanvas(); renderInspector();
+      };
+      kindField.appendChild(kindSelect);
+
+      const payloadField = document.createElement("label");
+      payloadField.className = "field";
+      payloadField.textContent = w.kind === "timer"
+        ? "Minutes"
+        : (w.kind === "open_url"
+            ? "URL"
+            : (w.kind === "launch_app"
+                ? "App Path / URI"
+                : (w.kind === "window_switcher" ? "Grid Columns" : "Payload")));
+      if (w.kind === "media") {
+        const sel = document.createElement("select");
+        for (const m of MEDIA_ACTIONS) {
+          const opt = document.createElement("option"); opt.value = m.value; opt.textContent = m.label; sel.appendChild(opt);
+        }
+        sel.value = MEDIA_ACTIONS.some((m) => m.value === w.payload) ? w.payload : "play_pause";
+        sel.onchange = () => { w.payload = sel.value; markDirty(); renderCanvas(); };
+        payloadField.appendChild(sel);
+      } else if (w.kind === "window_switcher") {
+        const sel = document.createElement("select");
+        const opts = [
+          { value: "", label: "Auto-fill" },
+          { value: "2", label: "2 columns" },
+          { value: "3", label: "3 columns" },
+          { value: "4", label: "4 columns" },
+          { value: "5", label: "5 columns" },
+          { value: "6", label: "6 columns" },
+          { value: "8", label: "8 columns" },
+        ];
+        for (const o of opts) {
+          const opt = document.createElement("option");
+          opt.value = o.value;
+          opt.textContent = o.label;
+          sel.appendChild(opt);
+        }
+        sel.value = opts.some((o) => o.value === (w.payload || "")) ? (w.payload || "") : "";
+        sel.onchange = () => { w.payload = sel.value; markDirty(); renderCanvas(); };
+        payloadField.appendChild(sel);
+      } else {
+        const inp = document.createElement("input");
+        inp.value = w.payload || "";
+        if (w.kind === "launch_app") inp.placeholder = "notepad.exe, spotify:, or C:\\path\\app.exe";
+        inp.disabled = w.kind === "clock" || w.kind === "power_lock" || w.kind === "discord" || w.kind === "volume_slider";
+        inp.oninput = () => { w.payload = inp.value; markDirty(); renderCanvas(); };
+        payloadField.appendChild(inp);
+      }
+
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = (KINDS.find((k) => k.value === w.kind) || {}).hint || "";
+
+      inspectorEl.append(labelField, spanRow, kindField, payloadField);
+
+      if (w.kind === "hotkey") {
+        const presetWrap = document.createElement("div");
+        presetWrap.className = "preset-chips";
+        for (const combo of HOTKEY_PRESETS) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip" + ((w.payload || "").toLowerCase() === combo ? " active" : "");
+          chip.textContent = combo;
+          chip.onclick = () => { w.payload = combo; markDirty(); renderCanvas(); renderInspector(); };
+          presetWrap.appendChild(chip);
+        }
+        inspectorEl.appendChild(presetWrap);
+      }
+      inspectorEl.appendChild(hint);
+
+      const iconWrap = document.createElement("div");
+      iconWrap.className = "field";
+      const iconLabel = document.createElement("span");
+      iconLabel.textContent = `SVG Icon (${w.icon || "key"})`;
+      const picker = document.createElement("div");
+      picker.className = "icon-picker";
+      for (const ic of ICONS) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "icon-opt" + (w.icon === ic ? " active" : "");
+        btn.title = ic;
+        btn.appendChild(svgIcon(ic));
+        btn.onclick = () => { w.icon = ic; markDirty(); renderCanvas(); renderInspector(); };
+        picker.appendChild(btn);
+      }
+      iconWrap.append(iconLabel, picker);
+      inspectorEl.appendChild(iconWrap);
+    }
+
+    function renderAll() { renderQuickAdd(); renderPages(); renderPageSettings(); renderCanvas(); renderInspector(); }
+
+    async function loadFromServer() {
+      try {
+        const res = await fetch("/api/layout", { cache: "no-store" });
+        if (!res.ok) throw new Error("fetch failed");
+        layout = normalizeLayout(await res.json());
+        selectedPageIndex = Math.min(selectedPageIndex, Math.max(0, layout.pages.length - 1));
+        selectedIndex = 0;
+        setStatus("Synced", "ok", false);
+        renderAll();
+      } catch {
+        setStatus("Load failed", "err", false);
+      }
+    }
+
+    async function saveToServer() {
+      setStatus("Saving...", "warn");
+      saveBtn.disabled = true;
+      try {
+        const res = await fetch("/api/layout", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(layout),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) { setStatus(data.error || "Save failed", "err"); return; }
+        setStatus("Saved & pushed", "ok", false);
+      } catch {
+        setStatus("Network error", "err");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    }
+
+    addPageBtn.onclick = () => {
+      if (layout.pages.length >= 12) { setStatus("Max 12 pages allowed", "err"); return; }
+      layout.pages.push({ id: "p_" + Date.now(), name: `Page ${layout.pages.length + 1}`, icon: "star", columns: 5, widgets: [] });
+      selectedPageIndex = layout.pages.length - 1;
+      selectedIndex = 0; markDirty(); renderAll();
+    };
+    viewGridBtn.onclick = () => { viewMode = "grid"; renderCanvas(); };
+    viewListBtn.onclick = () => { viewMode = "list"; renderCanvas(); };
+    revertBtn.onclick = () => loadFromServer();
+    saveBtn.onclick = () => saveToServer();
+    window.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveToServer(); }
+    });
+    window.addEventListener("beforeunload", (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+    if (quickSearchEl) {
+      quickSearchEl.oninput = () => {
+        presetSearch = quickSearchEl.value;
+        renderQuickAdd();
+      };
+    }
+    if (deckFrameEl) {
+      deckFrameEl.ondragover = (e) => {
+        if (draggedWidgetIdx === null && draggedPresetIdx === null) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = draggedWidgetIdx !== null ? "move" : "copy";
+        deckFrameEl.classList.add("drop-active");
+      };
+      deckFrameEl.ondragleave = (e) => {
+        if (!deckFrameEl.contains(e.relatedTarget)) deckFrameEl.classList.remove("drop-active");
+      };
+      deckFrameEl.ondrop = (e) => {
+        if (draggedWidgetIdx === null && draggedPresetIdx === null) return;
+        e.preventDefault();
+        const grid = canvasBodyEl.querySelector(".deck-grid");
+        commitDragDrop(grid);
+      };
+    }
+    const connectBtn = document.getElementById("connect-btn");
+    const connectModal = document.getElementById("connect-modal");
+    const connectCloseBtn = document.getElementById("connect-close-btn");
+    const connectQrEl = document.getElementById("connect-qr");
+    const connectUrlEl = document.getElementById("connect-url");
+    const connectCopyBtn = document.getElementById("connect-copy-btn");
+    const connectCopyLabel = document.getElementById("connect-copy-label");
+    const infoVersionEl = document.getElementById("info-version");
+    const infoPidEl = document.getElementById("info-pid");
+    const infoLayoutEl = document.getElementById("info-layout");
+    const infoFirewallEl = document.getElementById("info-firewall");
+    const infoIpSelectEl = document.getElementById("info-ip-select");
+    const infoPortInputEl = document.getElementById("info-port-input");
+    const infoNetMsgEl = document.getElementById("info-net-msg");
+
+    async function openConnectModal() {
+      connectModal.hidden = false;
+      connectQrEl.textContent = "Loading...";
+      if (infoNetMsgEl) infoNetMsgEl.hidden = true;
+      try {
+        const res = await fetch("/api/info", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const info = await res.json();
+        connectUrlEl.value = info.remote_url || "";
+        infoVersionEl.textContent = info.version || "-";
+        infoPidEl.textContent = info.pid != null ? String(info.pid) : "-";
+        infoLayoutEl.textContent = info.layout_path || "-";
+        if (infoFirewallEl) {
+          infoFirewallEl.textContent = info.firewall_note || (info.firewall_ok ? "OK" : "Check firewall");
+          infoFirewallEl.style.color = info.firewall_ok ? "var(--ok)" : "var(--warn)";
+        }
+        if (infoIpSelectEl && Array.isArray(info.available_ips)) {
+          infoIpSelectEl.innerHTML = "";
+          for (const ip of info.available_ips) {
+            const opt = document.createElement("option");
+            opt.value = ip;
+            opt.textContent = ip;
+            if (ip === info.selected_ip) opt.selected = true;
+            infoIpSelectEl.appendChild(opt);
+          }
+        }
+        if (infoPortInputEl && info.port != null) infoPortInputEl.value = String(info.port);
+        if (info.qr_svg) {
+          connectQrEl.innerHTML = info.qr_svg;
+        } else {
+          connectQrEl.textContent = "QR unavailable";
+        }
+      } catch (e) {
+        connectQrEl.textContent = "Failed to load server info";
+      }
+    }
+    function closeConnectModal() { connectModal.hidden = true; }
+    if (connectBtn && connectModal) {
+      connectBtn.onclick = openConnectModal;
+      connectCloseBtn.onclick = closeConnectModal;
+      connectModal.addEventListener("click", (e) => { if (e.target === connectModal) closeConnectModal(); });
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !connectModal.hidden) closeConnectModal(); });
+      connectCopyBtn.onclick = async () => {
+        if (!connectUrlEl.value) return;
+        try {
+          await navigator.clipboard.writeText(connectUrlEl.value);
+          connectCopyLabel.textContent = "Copied";
+          setTimeout(() => { connectCopyLabel.textContent = "Copy"; }, 1400);
+        } catch {
+          connectUrlEl.select();
+          document.execCommand("copy");
+        }
+      };
+      const netSaveBtn = document.getElementById("connect-net-save-btn");
+      if (netSaveBtn) {
+        netSaveBtn.onclick = async () => {
+          netSaveBtn.disabled = true;
+          try {
+            const port = parseInt(infoPortInputEl.value, 10);
+            const selected_ip = infoIpSelectEl.value || null;
+            const res = await fetch("/api/network", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ port, selected_ip }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              infoNetMsgEl.textContent = data.error || "Failed to save network config";
+              infoNetMsgEl.hidden = false;
+              return;
+            }
+            await openConnectModal();
+            infoNetMsgEl.textContent = data.restart_required
+              ? "Saved. Restart RemoteDeck to bind the new port."
+              : "Saved. QR updated for selected adapter.";
+            infoNetMsgEl.hidden = false;
+          } finally {
+            netSaveBtn.disabled = false;
+          }
+        };
+      }
+      const regenBtn = document.getElementById("connect-regen-btn");
+      if (regenBtn) {
+        regenBtn.onclick = async () => {
+          regenBtn.disabled = true;
+          try {
+            const res = await fetch("/api/auth/regenerate", { method: "POST" });
+            if (res.ok) await openConnectModal();
+          } finally {
+            regenBtn.disabled = false;
+          }
+        };
+      }
+    }
+
+    loadFromServer();
+  </script>
+</body>
+</html>

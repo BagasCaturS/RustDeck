@@ -1,0 +1,24 @@
+[package]
+name = "remote-desktop-rust"
+version = "0.3.0"
+edition = "2024"
+build = "build.rs"
+
+[[bin]]
+name = "RemoteDeck"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+local-ip-address = "0.6"
+qr2term = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.38"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
+ureq = { version = "2", features = ["json"] }
+windows = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_Shutdown", "Win32_System_Com", "Win32_System_Threading", "Win32_Security", "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Media_Control", "Foundation"] }
+wry = "0.58"
+
+[build-dependencies]
+winresource = "0.1"
