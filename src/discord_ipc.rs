@@ -34,9 +34,7 @@ pub fn write_frame<W: Write>(writer: &mut W, opcode: u32, payload: &Value) -> Re
     writer
         .write_all(&frame)
         .map_err(|e| format!("ipc write failed: {e}"))?;
-    writer
-        .flush()
-        .map_err(|e| format!("ipc flush failed: {e}"))
+    writer.flush().map_err(|e| format!("ipc flush failed: {e}"))
 }
 
 #[allow(dead_code)]
@@ -81,7 +79,11 @@ pub fn connect_pipe() -> Result<std::fs::File, String> {
     let mut last_err = String::new();
     for idx in 0..=9 {
         let path = format!(r"\\.\pipe\discord-ipc-{idx}");
-        match std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+        {
             Ok(file) => return Ok(file),
             Err(e) => last_err = format!("{path}: {e}"),
         }

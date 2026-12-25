@@ -2,7 +2,10 @@ use std::{fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{MediaAction, parse_hotkey, validate_app_target, validate_url};
+use crate::protocol::{
+    MediaAction, parse_hotkey, validate_app_target, validate_power_action, validate_type_text,
+    validate_url,
+};
 
 fn default_span() -> u8 {
     1
@@ -23,6 +26,56 @@ pub enum WidgetKind {
     Timer,
     PowerLock,
     Discord,
+    Sequence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SequenceStep {
+    pub action: String,
+    #[serde(default)]
+    pub payload: Option<String>,
+    #[serde(default)]
+    pub delay_ms: u64,
+}
+
+pub fn validate_sequence(raw: &str) -> Result<Vec<SequenceStep>, String> {
+    let steps: Vec<SequenceStep> =
+        serde_json::from_str(raw).map_err(|e| format!("invalid sequence json: {e}"))?;
+    if steps.is_empty() || steps.len() > 10 {
+        return Err("sequence must contain 1 to 10 steps".into());
+    }
+    for step in &steps {
+        let action = step.action.trim();
+        if action.is_empty() {
+            return Err("sequence step action cannot be empty".into());
+        }
+        if step.delay_ms > 10_000 {
+            return Err("sequence step delay_ms cannot exceed 10000".into());
+        }
+        let payload = step.payload.as_deref().unwrap_or("");
+        match action {
+            "hotkey" => {
+                parse_hotkey(payload)?;
+            }
+            "open_url" => {
+                validate_url(payload)?;
+            }
+            "launch_app" => {
+                validate_app_target(payload)?;
+            }
+            "power_action" => {
+                validate_power_action(payload)?;
+            }
+            "type_text" => {
+                validate_type_text(payload)?;
+            }
+            "sequence" => {
+                return Err("nested sequence is not allowed".into());
+            }
+            _ => {}
+        }
+    }
+    Ok(steps)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +98,8 @@ pub struct PageConfig {
     pub name: String,
     pub icon: String,
     pub columns: u8,
+    #[serde(default)]
+    pub auto_app: String,
     pub widgets: Vec<WidgetItem>,
 }
 
@@ -68,13 +123,62 @@ impl Default for LayoutConfig {
                     name: "Home".into(),
                     icon: "home".into(),
                     columns: 5,
+                    auto_app: String::new(),
                     widgets: vec![
-                        WidgetItem { id: "player".into(), label: "Now Playing".into(), icon: "music".into(), kind: WidgetKind::MediaPlayer, payload: "Neon Harbor|Glass Coast".into(), col_span: 2, row_span: 3 },
-                        WidgetItem { id: "lyrics".into(), label: "Lyrics".into(), icon: "chat".into(), kind: WidgetKind::Lyrics, payload: String::new(), col_span: 3, row_span: 2 },
-                        WidgetItem { id: "vol".into(), label: "Media".into(), icon: "volup".into(), kind: WidgetKind::VolumeSlider, payload: String::new(), col_span: 3, row_span: 1 },
-                        WidgetItem { id: "clock".into(), label: "Clock".into(), icon: "clock".into(), kind: WidgetKind::Clock, payload: String::new(), col_span: 2, row_span: 1 },
-                        WidgetItem { id: "mic".into(), label: "Mic".into(), icon: "mic".into(), kind: WidgetKind::Hotkey, payload: "ctrl+shift+m".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "headset".into(), label: "Headset".into(), icon: "headphones".into(), kind: WidgetKind::Hotkey, payload: "ctrl+shift+d".into(), col_span: 1, row_span: 1 },
+                        WidgetItem {
+                            id: "player".into(),
+                            label: "Now Playing".into(),
+                            icon: "music".into(),
+                            kind: WidgetKind::MediaPlayer,
+                            payload: "Neon Harbor|Glass Coast".into(),
+                            col_span: 2,
+                            row_span: 3,
+                        },
+                        WidgetItem {
+                            id: "lyrics".into(),
+                            label: "Lyrics".into(),
+                            icon: "chat".into(),
+                            kind: WidgetKind::Lyrics,
+                            payload: String::new(),
+                            col_span: 3,
+                            row_span: 2,
+                        },
+                        WidgetItem {
+                            id: "vol".into(),
+                            label: "Media".into(),
+                            icon: "volup".into(),
+                            kind: WidgetKind::VolumeSlider,
+                            payload: String::new(),
+                            col_span: 3,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "clock".into(),
+                            label: "Clock".into(),
+                            icon: "clock".into(),
+                            kind: WidgetKind::Clock,
+                            payload: String::new(),
+                            col_span: 2,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "mic".into(),
+                            label: "Mic".into(),
+                            icon: "mic".into(),
+                            kind: WidgetKind::Hotkey,
+                            payload: "ctrl+shift+m".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "headset".into(),
+                            label: "Headset".into(),
+                            icon: "headphones".into(),
+                            kind: WidgetKind::Hotkey,
+                            payload: "ctrl+shift+d".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
                     ],
                 },
                 PageConfig {
@@ -82,15 +186,80 @@ impl Default for LayoutConfig {
                     name: "Controls".into(),
                     icon: "sliders".into(),
                     columns: 3,
+                    auto_app: String::new(),
                     widgets: vec![
-                        WidgetItem { id: "prev".into(), label: "Prev".into(), icon: "prev".into(), kind: WidgetKind::Media, payload: "prev_track".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "play".into(), label: "Play/Pause".into(), icon: "play".into(), kind: WidgetKind::Media, payload: "play_pause".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "next".into(), label: "Next".into(), icon: "next".into(), kind: WidgetKind::Media, payload: "next_track".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "voldown".into(), label: "Vol -".into(), icon: "voldown".into(), kind: WidgetKind::Media, payload: "volume_down".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "mute".into(), label: "Mute".into(), icon: "mute".into(), kind: WidgetKind::Media, payload: "volume_mute".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "volup".into(), label: "Vol +".into(), icon: "volup".into(), kind: WidgetKind::Media, payload: "volume_up".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "timer".into(), label: "Focus 25m".into(), icon: "timer".into(), kind: WidgetKind::Timer, payload: "25".into(), col_span: 1, row_span: 1 },
-                        WidgetItem { id: "lock".into(), label: "Lock PC".into(), icon: "lock".into(), kind: WidgetKind::PowerLock, payload: String::new(), col_span: 1, row_span: 1 },
+                        WidgetItem {
+                            id: "prev".into(),
+                            label: "Prev".into(),
+                            icon: "prev".into(),
+                            kind: WidgetKind::Media,
+                            payload: "prev_track".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "play".into(),
+                            label: "Play/Pause".into(),
+                            icon: "play".into(),
+                            kind: WidgetKind::Media,
+                            payload: "play_pause".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "next".into(),
+                            label: "Next".into(),
+                            icon: "next".into(),
+                            kind: WidgetKind::Media,
+                            payload: "next_track".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "voldown".into(),
+                            label: "Vol -".into(),
+                            icon: "voldown".into(),
+                            kind: WidgetKind::Media,
+                            payload: "volume_down".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "mute".into(),
+                            label: "Mute".into(),
+                            icon: "mute".into(),
+                            kind: WidgetKind::Media,
+                            payload: "volume_mute".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "volup".into(),
+                            label: "Vol +".into(),
+                            icon: "volup".into(),
+                            kind: WidgetKind::Media,
+                            payload: "volume_up".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "timer".into(),
+                            label: "Focus 25m".into(),
+                            icon: "timer".into(),
+                            kind: WidgetKind::Timer,
+                            payload: "25".into(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
+                        WidgetItem {
+                            id: "lock".into(),
+                            label: "Lock PC".into(),
+                            icon: "lock".into(),
+                            kind: WidgetKind::PowerLock,
+                            payload: String::new(),
+                            col_span: 1,
+                            row_span: 1,
+                        },
                     ],
                 },
                 PageConfig {
@@ -98,6 +267,7 @@ impl Default for LayoutConfig {
                     name: "Discord".into(),
                     icon: "chat".into(),
                     columns: 1,
+                    auto_app: "discord".into(),
                     widgets: vec![WidgetItem {
                         id: "discord-hub".into(),
                         label: "Discord".into(),
@@ -149,6 +319,9 @@ pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
                 WidgetKind::LaunchApp => {
                     validate_app_target(&w.payload)?;
                 }
+                WidgetKind::Sequence => {
+                    validate_sequence(&w.payload)?;
+                }
                 WidgetKind::MediaPlayer
                 | WidgetKind::VolumeSlider
                 | WidgetKind::Lyrics
@@ -175,6 +348,7 @@ pub fn parse_layout_json(raw: &str) -> Result<LayoutConfig, String> {
                 name: "Home".into(),
                 icon: "home".into(),
                 columns: legacy.columns,
+                auto_app: String::new(),
                 widgets: legacy.widgets,
             }],
         };
@@ -248,25 +422,29 @@ pub fn load_layout(path: &Path) -> LayoutConfig {
     }
 }
 
-pub fn save_layout(path: &Path, cfg: &LayoutConfig) -> Result<(), String> {
-    validate_layout(cfg)?;
+pub fn write_atomic(path: &Path, content: &str, backup: bool) -> Result<(), String> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
         fs::create_dir_all(parent).map_err(|e| format!("create dir failed: {e}"))?;
     }
-    let raw = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
-    if path.is_file() {
+    if backup && path.is_file() {
         let bak = path.with_extension("json.bak");
         let _ = fs::copy(path, &bak);
     }
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, &raw).map_err(|e| format!("write temp failed: {e}"))?;
+    fs::write(&tmp, content).map_err(|e| format!("write temp failed: {e}"))?;
     if fs::rename(&tmp, path).is_err() {
-        fs::write(path, &raw).map_err(|e| format!("write failed: {e}"))?;
+        fs::write(path, content).map_err(|e| format!("write failed: {e}"))?;
         let _ = fs::remove_file(&tmp);
     }
     Ok(())
+}
+
+pub fn save_layout(path: &Path, cfg: &LayoutConfig) -> Result<(), String> {
+    validate_layout(cfg)?;
+    let raw = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
+    write_atomic(path, &raw, true)
 }
 
 #[cfg(test)]
@@ -301,5 +479,20 @@ mod tests {
         assert!(validate_layout(&cfg).is_err());
         cfg.pages[0].widgets[0].col_span = 7;
         assert!(validate_layout(&cfg).is_err());
+    }
+
+    #[test]
+    fn validates_sequence_step_payloads() {
+        let ok = r#"[{"action":"hotkey","payload":"ctrl+shift+m","delay_ms":100},{"action":"power_action","payload":"lock","delay_ms":0}]"#;
+        assert!(validate_sequence(ok).is_ok());
+
+        let bad_app = r#"[{"action":"launch_app","payload":"cmd.exe /c whoami","delay_ms":0}]"#;
+        assert!(validate_sequence(bad_app).is_err());
+
+        let bad_power = r#"[{"action":"power_action","payload":"nuke","delay_ms":0}]"#;
+        assert!(validate_sequence(bad_power).is_err());
+
+        let nested = r#"[{"action":"sequence","payload":"[]","delay_ms":0}]"#;
+        assert!(validate_sequence(nested).is_err());
     }
 }

@@ -137,6 +137,8 @@
     }
     .page-item:hover { background: var(--surface-raised); }
     .page-item.active { background: var(--accent-soft); border-color: #2f558c; }
+    .page-item.is-dragging { opacity: 0.4; }
+    .page-item.drop-before { box-shadow: 0 -2px 0 0 var(--accent); }
     .page-icon-box {
       width: 34px; height: 34px; border-radius: 9px; background: var(--bg);
       border: 1px solid var(--border); color: var(--muted);
@@ -450,6 +452,19 @@
         <svg class="icon sm" aria-hidden="true"><use href="#i-external"/></svg>
         <span>Open Remote</span>
       </a>
+      <button id="undo-btn" class="btn ghost icon-only" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+        <svg class="icon sm" aria-hidden="true"><use href="#i-undo"/></svg>
+      </button>
+      <button id="redo-btn" class="btn ghost icon-only" type="button" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+        <svg class="icon sm" aria-hidden="true"><use href="#i-right"/></svg>
+      </button>
+      <button id="export-btn" class="btn" type="button" title="Export layout JSON">
+        <span>Export</span>
+      </button>
+      <button id="import-btn" class="btn" type="button" title="Import layout JSON">
+        <span>Import</span>
+      </button>
+      <input id="import-file-input" type="file" accept=".json,application/json" hidden>
       <button id="revert-btn" class="btn" type="button" hidden>
         <svg class="icon sm" aria-hidden="true"><use href="#i-undo"/></svg>
         <span>Revert</span>
@@ -549,6 +564,10 @@
         <button id="connect-net-save-btn" class="btn sm" type="button">Save</button>
       </div>
       <div id="info-net-msg" class="modal-sub" hidden></div>
+      <label class="copy-row" style="font-size:0.8rem;color:var(--muted);cursor:pointer">
+        <input id="info-autostart-chk" type="checkbox" style="width:16px;height:16px;flex:0 0 16px">
+        <span>Start RemoteDeck with Windows</span>
+      </label>
       <div class="copy-row" style="justify-content:flex-end">
         <button id="connect-regen-btn" class="btn sm danger" type="button">Regenerate Token</button>
       </div>
@@ -695,7 +714,88 @@
     let presetSearch = "";
     let draggedPresetIdx = null;
     let draggedWidgetIdx = null;
+    let draggedPageIdx = null;
     let dragPlaceholderEl = null;
+    const MAX_HISTORY = 40;
+    let undoStack = [];
+    let redoStack = [];
+    const undoBtn = document.getElementById("undo-btn");
+    const redoBtn = document.getElementById("redo-btn");
+    const exportBtn = document.getElementById("export-btn");
+    const importBtn = document.getElementById("import-btn");
+    const importFileInput = document.getElementById("import-file-input");
+
+    function updateHistoryButtons() {
+      if (undoBtn) undoBtn.disabled = undoStack.length === 0;
+      if (redoBtn) redoBtn.disabled = redoStack.length === 0;
+    }
+
+    function pushHistory() {
+      const snap = JSON.stringify(layout);
+      if (undoStack.length && undoStack[undoStack.length - 1] === snap) return;
+      undoStack.push(snap);
+      if (undoStack.length > MAX_HISTORY) undoStack.shift();
+      redoStack = [];
+      updateHistoryButtons();
+    }
+
+    function undo() {
+      if (!undoStack.length) return;
+      redoStack.push(JSON.stringify(layout));
+      layout = normalizeLayout(JSON.parse(undoStack.pop()));
+      selectedPageIndex = Math.min(selectedPageIndex, Math.max(0, layout.pages.length - 1));
+      selectedIndex = 0;
+      updateHistoryButtons();
+      markDirty(true);
+      renderAll();
+    }
+
+    function redo() {
+      if (!redoStack.length) return;
+      undoStack.push(JSON.stringify(layout));
+      layout = normalizeLayout(JSON.parse(redoStack.pop()));
+      selectedPageIndex = Math.min(selectedPageIndex, Math.max(0, layout.pages.length - 1));
+      selectedIndex = 0;
+      updateHistoryButtons();
+      markDirty(true);
+      renderAll();
+    }
+
+    function reorderPages(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= layout.pages.length || toIdx >= layout.pages.length) return;
+      pushHistory();
+      const activeId = layout.pages[selectedPageIndex] && layout.pages[selectedPageIndex].id;
+      const [moved] = layout.pages.splice(fromIdx, 1);
+      layout.pages.splice(toIdx, 0, moved);
+      if (activeId) {
+        const nextIdx = layout.pages.findIndex((pg) => pg.id === activeId);
+        if (nextIdx >= 0) selectedPageIndex = nextIdx;
+      }
+      markDirty(true);
+      renderPages();
+    }
+
+    function duplicatePage(idx) {
+      if (layout.pages.length >= 12) { setStatus("Max 12 pages allowed", "err"); return; }
+      const orig = layout.pages[idx];
+      if (!orig) return;
+      pushHistory();
+      const now = Date.now();
+      const copy = {
+        ...orig,
+        id: "p_" + now + "_" + Math.floor(Math.random() * 1000),
+        name: `${orig.name || "Page"} Copy`,
+        widgets: (orig.widgets || []).map((w, i) => ({
+          ...w,
+          id: "w_" + now + "_" + i + "_" + Math.floor(Math.random() * 1000),
+        })),
+      };
+      layout.pages.splice(idx + 1, 0, copy);
+      selectedPageIndex = idx + 1;
+      selectedIndex = 0;
+      markDirty(true);
+      renderAll();
+    }
 
     function getDragPlaceholder(colSpan, rowSpan) {
       if (!dragPlaceholderEl) {
@@ -785,7 +885,10 @@
       }
     }
 
-    function markDirty() { setStatus("Unsaved changes", "warn", true); }
+    function markDirty(skipHistory) {
+      if (!skipHistory) pushHistory();
+      setStatus("Unsaved changes", "warn", true);
+    }
     function currentPage() { return layout.pages[selectedPageIndex] || null; }
 
     function normalizeWidget(w) {
@@ -977,11 +1080,41 @@
         const row = document.createElement("div");
         row.className = "page-item" + (idx === selectedPageIndex ? " active" : "");
         row.tabIndex = 0;
+        row.draggable = true;
         row.setAttribute("role", "button");
         row.setAttribute("aria-current", idx === selectedPageIndex ? "page" : "false");
         const select = () => { selectedPageIndex = idx; selectedIndex = 0; renderAll(); };
         row.onclick = select;
         row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } };
+        row.ondragstart = (e) => {
+          draggedPageIdx = idx;
+          row.classList.add("is-dragging");
+          if (e.dataTransfer) {
+            e.dataTransfer.setData("text/plain", `page:${idx}`);
+            e.dataTransfer.effectAllowed = "move";
+          }
+        };
+        row.ondragend = () => {
+          draggedPageIdx = null;
+          for (const el of pageListEl.querySelectorAll(".is-dragging, .drop-before")) {
+            el.classList.remove("is-dragging", "drop-before");
+          }
+        };
+        row.ondragover = (e) => {
+          if (draggedPageIdx === null || draggedPageIdx === idx) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+          row.classList.add("drop-before");
+        };
+        row.ondragleave = () => row.classList.remove("drop-before");
+        row.ondrop = (e) => {
+          if (draggedPageIdx === null) return;
+          e.preventDefault();
+          row.classList.remove("drop-before");
+          const from = draggedPageIdx;
+          draggedPageIdx = null;
+          reorderPages(from, idx);
+        };
 
         const iconBox = document.createElement("span");
         iconBox.className = "page-icon-box";
@@ -1002,32 +1135,27 @@
         const up = document.createElement("button");
         up.type = "button"; up.className = "btn ghost icon-only sm"; up.title = "Move page up";
         up.disabled = idx === 0; up.appendChild(svgIcon("up", "sm"));
-        up.onclick = (e) => {
-          e.stopPropagation();
-          [layout.pages[idx - 1], layout.pages[idx]] = [layout.pages[idx], layout.pages[idx - 1]];
-          selectedPageIndex = selectedPageIndex === idx ? idx - 1 : (selectedPageIndex === idx - 1 ? idx : selectedPageIndex);
-          markDirty(); renderPages();
-        };
+        up.onclick = (e) => { e.stopPropagation(); reorderPages(idx, idx - 1); };
         const dn = document.createElement("button");
         dn.type = "button"; dn.className = "btn ghost icon-only sm"; dn.title = "Move page down";
         dn.disabled = idx >= layout.pages.length - 1; dn.appendChild(svgIcon("down", "sm"));
-        dn.onclick = (e) => {
-          e.stopPropagation();
-          [layout.pages[idx + 1], layout.pages[idx]] = [layout.pages[idx], layout.pages[idx + 1]];
-          selectedPageIndex = selectedPageIndex === idx ? idx + 1 : (selectedPageIndex === idx + 1 ? idx : selectedPageIndex);
-          markDirty(); renderPages();
-        };
+        dn.onclick = (e) => { e.stopPropagation(); reorderPages(idx, idx + 1); };
+        const dup = document.createElement("button");
+        dup.type = "button"; dup.className = "btn ghost icon-only sm"; dup.title = "Duplicate page";
+        dup.disabled = layout.pages.length >= 12; dup.appendChild(svgIcon("copy", "sm"));
+        dup.onclick = (e) => { e.stopPropagation(); duplicatePage(idx); };
         const del = document.createElement("button");
         del.type = "button"; del.className = "btn ghost danger icon-only sm"; del.title = "Delete page";
         del.disabled = layout.pages.length <= 1; del.appendChild(svgIcon("trash", "sm"));
         del.onclick = (e) => {
           e.stopPropagation();
           if (layout.pages.length <= 1) return;
+          pushHistory();
           layout.pages.splice(idx, 1);
           selectedPageIndex = Math.max(0, Math.min(selectedPageIndex, layout.pages.length - 1));
-          selectedIndex = 0; markDirty(); renderAll();
+          selectedIndex = 0; markDirty(true); renderAll();
         };
-        acts.append(up, dn, del);
+        acts.append(up, dn, dup, del);
         row.append(iconBox, metaWrap, acts);
         pageListEl.appendChild(row);
       });
@@ -1462,12 +1590,47 @@
         const res = await fetch("/api/layout", { cache: "no-store" });
         if (!res.ok) throw new Error("fetch failed");
         layout = normalizeLayout(await res.json());
+        undoStack = [];
+        redoStack = [];
+        updateHistoryButtons();
         selectedPageIndex = Math.min(selectedPageIndex, Math.max(0, layout.pages.length - 1));
         selectedIndex = 0;
         setStatus("Synced", "ok", false);
         renderAll();
       } catch {
         setStatus("Load failed", "err", false);
+      }
+    }
+
+    function exportLayoutJson() {
+      const blob = new Blob([JSON.stringify(layout, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "remotedeck-layout.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatus("Exported JSON", "ok");
+    }
+
+    async function importLayoutJson(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const valid = parsed && (Array.isArray(parsed.pages) || Array.isArray(parsed.widgets));
+        if (!valid) { setStatus("Invalid layout JSON", "err"); return; }
+        pushHistory();
+        layout = normalizeLayout(parsed);
+        selectedPageIndex = 0;
+        selectedIndex = 0;
+        markDirty(true);
+        renderAll();
+        setStatus("Imported (unsaved)", "warn", true);
+      } catch {
+        setStatus("Import failed", "err");
       }
     }
 
@@ -1492,16 +1655,35 @@
 
     addPageBtn.onclick = () => {
       if (layout.pages.length >= 12) { setStatus("Max 12 pages allowed", "err"); return; }
-      layout.pages.push({ id: "p_" + Date.now(), name: `Page ${layout.pages.length + 1}`, icon: "star", columns: 5, widgets: [] });
+      pushHistory();
+      layout.pages.push({ id: "p_" + Date.now(), name: `Page ${layout.pages.length + 1}`, icon: "star", columns: 5, auto_app: "", widgets: [] });
       selectedPageIndex = layout.pages.length - 1;
-      selectedIndex = 0; markDirty(); renderAll();
+      selectedIndex = 0; markDirty(true); renderAll();
     };
+    if (undoBtn) undoBtn.onclick = undo;
+    if (redoBtn) redoBtn.onclick = redo;
+    if (exportBtn) exportBtn.onclick = exportLayoutJson;
+    if (importBtn && importFileInput) {
+      importBtn.onclick = () => importFileInput.click();
+      importFileInput.onchange = () => {
+        const file = importFileInput.files && importFileInput.files[0];
+        importFileInput.value = "";
+        importLayoutJson(file);
+      };
+    }
     viewGridBtn.onclick = () => { viewMode = "grid"; renderCanvas(); };
     viewListBtn.onclick = () => { viewMode = "list"; renderCanvas(); };
     revertBtn.onclick = () => loadFromServer();
     saveBtn.onclick = () => saveToServer();
     window.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveToServer(); }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") { e.preventDefault(); saveToServer(); return; }
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (key === "z" && e.shiftKey) { e.preventDefault(); redo(); }
+      else if (key === "z") { e.preventDefault(); undo(); }
+      else if (key === "y") { e.preventDefault(); redo(); }
     });
     window.addEventListener("beforeunload", (e) => {
       if (!dirty) return;
@@ -1545,6 +1727,25 @@
     const infoIpSelectEl = document.getElementById("info-ip-select");
     const infoPortInputEl = document.getElementById("info-port-input");
     const infoNetMsgEl = document.getElementById("info-net-msg");
+    const infoAutostartChk = document.getElementById("info-autostart-chk");
+    if (infoAutostartChk) {
+      infoAutostartChk.onchange = async () => {
+        const enabled = infoAutostartChk.checked;
+        infoAutostartChk.disabled = true;
+        try {
+          const res = await fetch("/api/autostart", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled }),
+          });
+          if (!res.ok) infoAutostartChk.checked = !enabled;
+        } catch {
+          infoAutostartChk.checked = !enabled;
+        } finally {
+          infoAutostartChk.disabled = false;
+        }
+      };
+    }
 
     async function openConnectModal() {
       connectModal.hidden = false;
@@ -1573,6 +1774,12 @@
           }
         }
         if (infoPortInputEl && info.port != null) infoPortInputEl.value = String(info.port);
+        if (infoAutostartChk) {
+          fetch("/api/autostart", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (d) infoAutostartChk.checked = !!d.enabled; })
+            .catch(() => {});
+        }
         if (info.qr_svg) {
           connectQrEl.innerHTML = info.qr_svg;
         } else {

@@ -280,16 +280,18 @@
     }
     .mp-track {
       flex: 1;
-      height: 6px;
+      height: 8px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.14);
       overflow: hidden;
+      cursor: pointer;
     }
     .mp-fill {
       height: 100%;
       width: 32%;
       border-radius: 999px;
       background: var(--accent);
+      pointer-events: none;
     }
 
     /* Volume Slider Card */
@@ -784,7 +786,7 @@
           iconWrap.className = "win-icon-wrap";
           const img = document.createElement("img");
           img.className = "win-icon-img";
-          img.src = `/api/window-icon/${win.hwnd}`;
+          img.src = apiUrl(`/api/window-icon/${win.hwnd}`);
           img.alt = "";
           img.loading = "lazy";
           img.onerror = () => {
@@ -974,6 +976,15 @@
       tCur.dataset.mpCur = "1";
       const track = document.createElement("div");
       track.className = "mp-track";
+      track.title = "Tap to seek";
+      track.addEventListener("click", (e) => {
+        const durMs = Number(mediaState.duration_ms) || 0;
+        if (!mediaState.available || durMs <= 0) return;
+        const rect = track.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        const targetMs = Math.round(ratio * durMs);
+        send("media_seek", String(targetMs));
+      });
       const fill = document.createElement("div");
       fill.className = "mp-fill";
       fill.dataset.mpFill = "1";
@@ -982,19 +993,30 @@
       tEnd.dataset.mpEnd = "1";
       progRow.append(tCur, track, tEnd);
 
+      const artImg = document.createElement("img");
+      artImg.className = "mp-art";
+      artImg.dataset.mpArt = "1";
+      artImg.alt = "";
+      artImg.style.objectFit = "cover";
+      artImg.hidden = true;
+      const artFallback = createMediaArtSvg();
+      artFallback.dataset.mpArtFallback = "1";
+
       content.append(title, artist, controls, progRow);
-      card.append(createMediaArtSvg(), content);
+      card.append(artFallback, artImg, content);
       return card;
     }
 
     function createVolumeCard(w, pageCols) {
       const card = document.createElement("section");
       card.className = "vol-card";
+      card.dataset.volumeCard = "1";
       card.setAttribute("aria-label", w.label || "Volume");
       applySpan(card, w, pageCols);
 
       const fill = document.createElement("div");
       fill.className = "vol-fill";
+      fill.dataset.volFill = "1";
       fill.style.width = `${volumePct}%`;
 
       const muteBtn = document.createElement("button");
@@ -1016,36 +1038,44 @@
       lbl.textContent = w.label || "Media";
       const pct = document.createElement("div");
       pct.className = "vol-pct";
+      pct.dataset.volPct = "1";
       pct.textContent = `${volumePct}%`;
       info.append(lbl, pct);
 
-      const setFromClientX = (clientX) => {
+      let lastSentAt = 0;
+      const setFromClientX = (clientX, forceSend) => {
         const rect = card.getBoundingClientRect();
-        const nextPct = Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)));
-        const diff = nextPct - volumePct;
-        const steps = Math.min(6, Math.floor(Math.abs(diff) / 4));
-        if (steps > 0) {
-          const action = diff > 0 ? "volume_up" : "volume_down";
-          for (let i = 0; i < steps; i++) send(action);
-        }
+        const nextPct = Math.round(Math.max(0, Math.min(100, ((clientX - rect.left) / Math.max(1, rect.width)) * 100)));
         volumePct = nextPct;
         fill.style.width = `${volumePct}%`;
         pct.textContent = `${volumePct}%`;
+        const now = Date.now();
+        if (forceSend || now - lastSentAt >= 60) {
+          lastSentAt = now;
+          send("set_volume", String(nextPct));
+        }
       };
 
       let dragging = false;
       card.addEventListener("pointerdown", (e) => {
         if (e.target.closest(".vol-mute-btn")) return;
         dragging = true;
+        card.dataset.dragging = "1";
         card.setPointerCapture(e.pointerId);
-        setFromClientX(e.clientX);
+        setFromClientX(e.clientX, true);
       });
       card.addEventListener("pointermove", (e) => {
         if (!dragging) return;
-        setFromClientX(e.clientX);
+        setFromClientX(e.clientX, false);
       });
-      card.addEventListener("pointerup", () => { dragging = false; });
-      card.addEventListener("pointercancel", () => { dragging = false; });
+      const finishDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        delete card.dataset.dragging;
+        if (typeof e.clientX === "number") setFromClientX(e.clientX, true);
+      };
+      card.addEventListener("pointerup", finishDrag);
+      card.addEventListener("pointercancel", finishDrag);
 
       card.append(fill, muteBtn, info);
       return card;
@@ -1087,6 +1117,8 @@
         const cEl = card.querySelector("[data-mp-cur='1']");
         const eEl = card.querySelector("[data-mp-end='1']");
         const fEl = card.querySelector("[data-mp-fill='1']");
+        const artImg = card.querySelector("[data-mp-art='1']");
+        const artFb = card.querySelector("[data-mp-art-fallback='1']");
 
         if (tEl) tEl.textContent = liveActive ? mediaState.title : fallbackTitle;
         if (aEl) aEl.textContent = liveActive ? (mediaState.artist || mediaState.source_app || "Playing") : fallbackArtist;
@@ -1096,6 +1128,32 @@
         if (fEl) {
           const pct = (liveActive && durMs > 0) ? Math.max(0, Math.min(100, (posMs / durMs) * 100)) : 0;
           fEl.style.width = `${pct.toFixed(1)}%`;
+        }
+        if (artImg && artFb) {
+          const seq = Number(mediaState.art_seq) || 0;
+          const showArt = liveActive && !!mediaState.has_art && seq > 0;
+          if (showArt) {
+            if (artImg.dataset.lastSeq !== String(seq)) {
+              artImg.dataset.lastSeq = String(seq);
+              artImg.src = apiUrl(`/api/media/art?seq=${seq}`);
+            }
+            artImg.hidden = false;
+            artFb.style.display = "none";
+          } else {
+            artImg.hidden = true;
+            artFb.style.display = "";
+          }
+        }
+      }
+
+      if (typeof mediaState.volume_percent === "number") {
+        volumePct = Math.max(0, Math.min(100, mediaState.volume_percent));
+        for (const vc of gridEl.querySelectorAll("[data-volume-card='1']")) {
+          if (vc.dataset.dragging === "1") continue;
+          const vf = vc.querySelector("[data-vol-fill='1']");
+          const vp = vc.querySelector("[data-vol-pct='1']");
+          if (vf) vf.style.width = `${volumePct}%`;
+          if (vp) vp.textContent = mediaState.volume_muted ? "Muted" : `${volumePct}%`;
         }
       }
 
@@ -1472,9 +1530,29 @@
       renderPage(pages.find((p) => p.id === activePageId));
     }
 
+    function apiUrl(path) {
+      const tok = getPairingToken();
+      if (!tok) return path;
+      return `${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(tok)}`;
+    }
+
+    function maybeAutoSwitchPage() {
+      const pages = currentLayout && Array.isArray(currentLayout.pages) ? currentLayout.pages : [];
+      const activeWin = windowsState && Array.isArray(windowsState.windows)
+        ? windowsState.windows.find((w) => w.active)
+        : null;
+      if (!activeWin || !activeWin.title) return;
+      const titleLower = activeWin.title.toLowerCase();
+      const match = pages.find((p) => p.auto_app && titleLower.includes(p.auto_app.toLowerCase()));
+      if (match && match.id !== activePageId) {
+        activePageId = match.id;
+        renderAll();
+      }
+    }
+
     async function loadLayout() {
       try {
-        const res = await fetch("/api/layout", { cache: "no-store" });
+        const res = await fetch(apiUrl("/api/layout"), { cache: "no-store" });
         if (!res.ok) throw new Error("fetch failed");
         currentLayout = await res.json();
         renderAll();
@@ -1485,7 +1563,7 @@
 
     async function loadDiscord() {
       try {
-        const res = await fetch("/api/discord", { cache: "no-store" });
+        const res = await fetch(apiUrl("/api/discord"), { cache: "no-store" });
         if (!res.ok) return;
         discordState = await res.json();
         updateDiscordCards();
@@ -1494,7 +1572,7 @@
 
     async function loadMedia() {
       try {
-        const res = await fetch("/api/media", { cache: "no-store" });
+        const res = await fetch(apiUrl("/api/media"), { cache: "no-store" });
         if (!res.ok) return;
         mediaState = await res.json();
         updateMediaWidgets();
@@ -1503,10 +1581,11 @@
 
     async function loadWindows() {
       try {
-        const res = await fetch("/api/windows", { cache: "no-store" });
+        const res = await fetch(apiUrl("/api/windows"), { cache: "no-store" });
         if (!res.ok) return;
         windowsState = await res.json();
         updateWindowCards();
+        maybeAutoSwitchPage();
       } catch {}
     }
 
@@ -1600,6 +1679,7 @@
           if (msg.event === "windows_state" && msg.state) {
             windowsState = msg.state;
             updateWindowCards();
+            maybeAutoSwitchPage();
             return;
           }
           feedbackEl.textContent = msg.ok ? "OK" : (msg.error || "Error");

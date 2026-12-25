@@ -116,7 +116,9 @@ pub fn list_open_windows() -> Vec<OpenWindow> {
             if copied <= 0 {
                 return BOOL(1);
             }
-            let title = String::from_utf16_lossy(&buf[..copied as usize]).trim().to_string();
+            let title = String::from_utf16_lossy(&buf[..copied as usize])
+                .trim()
+                .to_string();
             if title.is_empty() || is_ignored_title(&title) {
                 return BOOL(1);
             }
@@ -137,7 +139,12 @@ pub fn list_open_windows() -> Vec<OpenWindow> {
         fg,
         items: Vec::with_capacity(24),
     };
-    let _ = unsafe { EnumWindows(Some(enum_cb), LPARAM(&mut collector as *mut Collector as isize)) };
+    let _ = unsafe {
+        EnumWindows(
+            Some(enum_cb),
+            LPARAM(&mut collector as *mut Collector as isize),
+        )
+    };
     collector.items
 }
 
@@ -160,7 +167,7 @@ pub fn focus_window(hwnd_val: u64) -> Result<(), String> {
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::{
-                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+                INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
                 SendInput, VK_MENU,
             },
             WindowsAndMessaging::{
@@ -200,7 +207,8 @@ pub fn focus_window(hwnd_val: u64) -> Result<(), String> {
         };
         let target_tid = GetWindowThreadProcessId(hwnd, None);
 
-        let attached_fg = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
+        let attached_fg =
+            fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
         let attached_target = target_tid != 0
             && target_tid != cur_tid
             && target_tid != fg_tid

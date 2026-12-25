@@ -25,35 +25,47 @@ pub struct MediaState {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub updated_at_ms: u64,
+    pub has_art: bool,
+    pub art_seq: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_percent: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_muted: Option<bool>,
     pub synced: bool,
     pub lyrics: Vec<LyricLine>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
 }
 
+pub type MediaArt = Option<(String, Vec<u8>)>;
+
 #[derive(Clone)]
 pub struct MediaHandle {
     pub state: Arc<RwLock<MediaState>>,
+    pub art: Arc<RwLock<MediaArt>>,
 }
 
 impl MediaHandle {
     pub fn spawn(tx: broadcast::Sender<String>) -> Self {
         let state = Arc::new(RwLock::new(MediaState::default()));
+        let art = Arc::new(RwLock::new(None));
         let st_clone = state.clone();
+        let art_clone = art.clone();
 
         thread::spawn(move || {
             #[cfg(windows)]
-            run_windows_loop(&st_clone, &tx);
+            run_windows_loop(&st_clone, &art_clone, &tx);
 
             #[cfg(not(windows))]
             {
+                let _ = art_clone;
                 let mut guard = st_clone.blocking_write();
                 guard.last_error = Some("Live media sync requires Windows SMTC".into());
                 let _ = tx.send(json!({ "event": "media_state", "state": &*guard }).to_string());
             }
         });
 
-        Self { state }
+        Self { state, art }
     }
 }
 
@@ -143,7 +155,12 @@ fn parse_plain_lyrics(plain: &str) -> Vec<LyricLine> {
         .collect()
 }
 
-fn fetch_lyrics(title: &str, artist: &str, album: &str, duration_ms: u64) -> (bool, Vec<LyricLine>, Option<String>) {
+fn fetch_lyrics(
+    title: &str,
+    artist: &str,
+    album: &str,
+    duration_ms: u64,
+) -> (bool, Vec<LyricLine>, Option<String>) {
     let title = title.trim();
     if title.is_empty() {
         return (false, Vec::new(), None);
@@ -202,9 +219,17 @@ fn fetch_lyrics(title: &str, artist: &str, album: &str, duration_ms: u64) -> (bo
                 }
                 (false, Vec::new(), Some("No lyrics found on LRCLIB".into()))
             }
-            _ => (false, Vec::new(), Some("Unexpected LRCLIB search response".into())),
+            _ => (
+                false,
+                Vec::new(),
+                Some("Unexpected LRCLIB search response".into()),
+            ),
         },
-        Err(e) => (false, Vec::new(), Some(format!("LRCLIB lookup failed: {e}"))),
+        Err(e) => (
+            false,
+            Vec::new(),
+            Some(format!("LRCLIB lookup failed: {e}")),
+        ),
     }
 }
 
@@ -234,7 +259,113 @@ fn broadcast_state(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Strin
 }
 
 #[cfg(windows)]
-fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<String>) {
+fn open_endpoint_volume()
+-> Result<windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume, String> {
+    use windows::Win32::{
+        Media::Audio::{
+            Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator, MMDeviceEnumerator, eConsole,
+            eRender,
+        },
+        System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
+    };
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let enumerator: IMMDeviceEnumerator =
+        unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
+            .map_err(|e| format!("CoCreateInstance failed: {e}"))?;
+    let device = unsafe { enumerator.GetDefaultAudioEndpoint(eRender, eConsole) }
+        .map_err(|e| format!("GetDefaultAudioEndpoint failed: {e}"))?;
+    unsafe { device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) }
+        .map_err(|e| format!("Activate IAudioEndpointVolume failed: {e}"))
+}
+
+#[cfg(windows)]
+pub fn get_master_volume() -> Option<(u8, bool)> {
+    let ep = open_endpoint_volume().ok()?;
+    let level = unsafe { ep.GetMasterVolumeLevelScalar() }.ok()?;
+    let muted = unsafe { ep.GetMute() }.ok()?.as_bool();
+    let pct = (level.clamp(0.0, 1.0) * 100.0).round() as u8;
+    Some((pct, muted))
+}
+
+#[cfg(windows)]
+pub fn set_master_volume(percent: u8) -> Result<(), String> {
+    let ep = open_endpoint_volume()?;
+    let scalar = (percent.min(100) as f32) / 100.0;
+    unsafe { ep.SetMasterVolumeLevelScalar(scalar, std::ptr::null()) }
+        .map_err(|e| format!("SetMasterVolumeLevelScalar failed: {e}"))
+}
+
+#[cfg(windows)]
+pub fn seek_current_session(position_ms: u64) -> Result<(), String> {
+    use windows::{
+        Media::Control::GlobalSystemMediaTransportControlsSessionManager,
+        Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
+    };
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mgr = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
+        .and_then(|op| op.get())
+        .map_err(|e| format!("SMTC manager unavailable: {e}"))?;
+    let session = mgr
+        .GetCurrentSession()
+        .map_err(|e| format!("no active media session: {e}"))?;
+    let start_ticks = session
+        .GetTimelineProperties()
+        .and_then(|t| t.StartTime())
+        .map(|t| t.Duration.max(0))
+        .unwrap_or(0);
+    let target_ticks = start_ticks.saturating_add((position_ms as i64).saturating_mul(10_000));
+    session
+        .TryChangePlaybackPositionAsync(target_ticks)
+        .and_then(|op| op.get())
+        .map_err(|e| format!("seek failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn set_master_volume(_percent: u8) -> Result<(), String> {
+    Err("only supported on Windows".into())
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn seek_current_session(_position_ms: u64) -> Result<(), String> {
+    Err("only supported on Windows".into())
+}
+
+#[cfg(windows)]
+fn read_thumbnail_bytes(
+    props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
+) -> MediaArt {
+    use windows::Storage::Streams::DataReader;
+    let thumb_ref = props.Thumbnail().ok()?;
+    let stream = thumb_ref.OpenReadAsync().ok()?.get().ok()?;
+    let size = stream.Size().ok()?;
+    if size == 0 || size > 4 * 1024 * 1024 {
+        return None;
+    }
+    let raw_ct = stream
+        .ContentType()
+        .map(|h| h.to_string_lossy())
+        .unwrap_or_default();
+    let content_type = if raw_ct.starts_with("image/") {
+        raw_ct
+    } else {
+        "image/jpeg".to_string()
+    };
+    let reader = DataReader::CreateDataReader(&stream).ok()?;
+    reader.LoadAsync(size as u32).ok()?.get().ok()?;
+    let mut buf = vec![0u8; size as usize];
+    reader.ReadBytes(&mut buf).ok()?;
+    Some((content_type, buf))
+}
+
+#[cfg(windows)]
+fn run_windows_loop(
+    state: &Arc<RwLock<MediaState>>,
+    art: &Arc<RwLock<MediaArt>>,
+    tx: &broadcast::Sender<String>,
+) {
     use windows::{
         Media::Control::{
             GlobalSystemMediaTransportControlsSessionManager,
@@ -248,6 +379,7 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
     let mut manager: Option<GlobalSystemMediaTransportControlsSessionManager> = None;
     let mut last_track_key = String::new();
     let mut last_snapshot_key = String::new();
+    let mut art_seq: u64 = 0;
 
     loop {
         if manager.is_none() {
@@ -273,15 +405,26 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
             continue;
         };
 
+        let vol = get_master_volume();
+        let (volume_percent, volume_muted) = match vol {
+            Some((p, m)) => (Some(p), Some(m)),
+            None => (None, None),
+        };
+
         let session = match mgr.GetCurrentSession() {
             Ok(s) => s,
             Err(_) => {
                 if !last_track_key.is_empty() {
                     last_track_key.clear();
                     last_snapshot_key.clear();
+                    *art.blocking_write() = None;
                     {
                         let mut guard = state.blocking_write();
-                        *guard = MediaState::default();
+                        *guard = MediaState {
+                            volume_percent,
+                            volume_muted,
+                            ..MediaState::default()
+                        };
                     }
                     broadcast_state(state, tx);
                 }
@@ -295,13 +438,26 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
             .map(|h| h.to_string_lossy())
             .unwrap_or_default();
 
-        let (title, artist, album) = match session.TryGetMediaPropertiesAsync().and_then(|op| op.get()) {
-            Ok(props) => (
-                props.Title().map(|h| h.to_string_lossy()).unwrap_or_default(),
-                props.Artist().map(|h| h.to_string_lossy()).unwrap_or_default(),
-                props.AlbumTitle().map(|h| h.to_string_lossy()).unwrap_or_default(),
+        let props_opt = session
+            .TryGetMediaPropertiesAsync()
+            .and_then(|op| op.get())
+            .ok();
+        let (title, artist, album) = match props_opt.as_ref() {
+            Some(props) => (
+                props
+                    .Title()
+                    .map(|h| h.to_string_lossy())
+                    .unwrap_or_default(),
+                props
+                    .Artist()
+                    .map(|h| h.to_string_lossy())
+                    .unwrap_or_default(),
+                props
+                    .AlbumTitle()
+                    .map(|h| h.to_string_lossy())
+                    .unwrap_or_default(),
             ),
-            Err(_) => (String::new(), String::new(), String::new()),
+            None => (String::new(), String::new(), String::new()),
         };
 
         let playing = session
@@ -312,9 +468,18 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
 
         let (position_ms, duration_ms) = match session.GetTimelineProperties() {
             Ok(tl) => {
-                let pos = tl.Position().map(|t| (t.Duration.max(0) / 10_000) as u64).unwrap_or(0);
-                let end = tl.EndTime().map(|t| (t.Duration.max(0) / 10_000) as u64).unwrap_or(0);
-                let start = tl.StartTime().map(|t| (t.Duration.max(0) / 10_000) as u64).unwrap_or(0);
+                let pos = tl
+                    .Position()
+                    .map(|t| (t.Duration.max(0) / 10_000) as u64)
+                    .unwrap_or(0);
+                let end = tl
+                    .EndTime()
+                    .map(|t| (t.Duration.max(0) / 10_000) as u64)
+                    .unwrap_or(0);
+                let start = tl
+                    .StartTime()
+                    .map(|t| (t.Duration.max(0) / 10_000) as u64)
+                    .unwrap_or(0);
                 (pos.saturating_sub(start), end.saturating_sub(start))
             }
             Err(_) => (0, 0),
@@ -327,6 +492,12 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
         // Broadcast immediate metadata update on track change before slow HTTP lyrics lookup.
         if track_changed {
             last_track_key = track_key.clone();
+            let fetched_art = props_opt.as_ref().and_then(read_thumbnail_bytes);
+            let has_art = fetched_art.is_some();
+            if has_art {
+                art_seq = art_seq.wrapping_add(1);
+            }
+            *art.blocking_write() = fetched_art;
             {
                 let mut guard = state.blocking_write();
                 guard.available = !title.is_empty();
@@ -338,6 +509,10 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
                 guard.position_ms = position_ms;
                 guard.duration_ms = duration_ms;
                 guard.updated_at_ms = updated_at_ms;
+                guard.has_art = has_art;
+                guard.art_seq = art_seq;
+                guard.volume_percent = volume_percent;
+                guard.volume_muted = volume_muted;
                 guard.synced = false;
                 guard.lyrics.clear();
                 guard.last_error = None;
@@ -355,11 +530,14 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
                 }
                 broadcast_state(state, tx);
             }
-            last_snapshot_key = format!("{playing}|{position_ms}|{duration_ms}");
+            last_snapshot_key = format!(
+                "{playing}|{position_ms}|{duration_ms}|{volume_percent:?}|{volume_muted:?}"
+            );
         } else {
-            // Re-broadcast when play state, duration, or position updates significantly.
+            // Re-broadcast when play state, duration, position, or master volume updates.
             let pos_bucket = position_ms / 1_000;
-            let snap_key = format!("{playing}|{pos_bucket}|{duration_ms}");
+            let snap_key =
+                format!("{playing}|{pos_bucket}|{duration_ms}|{volume_percent:?}|{volume_muted:?}");
             if snap_key != last_snapshot_key {
                 last_snapshot_key = snap_key;
                 {
@@ -370,6 +548,8 @@ fn run_windows_loop(state: &Arc<RwLock<MediaState>>, tx: &broadcast::Sender<Stri
                     guard.position_ms = position_ms;
                     guard.duration_ms = duration_ms;
                     guard.updated_at_ms = updated_at_ms;
+                    guard.volume_percent = volume_percent;
+                    guard.volume_muted = volume_muted;
                 }
                 broadcast_state(state, tx);
             }

@@ -25,6 +25,12 @@
 - [x] (code done, lowered from P1 — awaiting local build/phone verify) P1.1 PWA Manifest (`/manifest.json`, `/icon.svg`) + Screen Wake Lock API | files: `src/server.rs`, `src/index.html`
 - [x] (code done, lowered from P1 — awaiting local build/phone verify) P1.2 Backoff Auto-Reconnect (`1s->5s`), click-to-retry status pill, auth failure hint | files: `src/index.html`
 - [x] (code done, lowered from P1 — awaiting local build/phone verify) P1.3 Haptic feedback (`navigator.vibrate(15)`) + visual tap pulse (respects `prefers-reduced-motion`) | files: `src/index.html`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.6 Extended Power Controls (`power_action`: `lock`, `sleep`, `monitor_off`, `sign_out`, `restart`, `shutdown`) + validator test | files: `src/protocol.rs`, `src/actions.rs`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.7 Multi-Action Sequences (`WidgetKind::Sequence`, max 10 steps / 10s delay, async spawned execution) | files: `src/layout.rs`, `src/server.rs`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.8 Auto-Switch Page by Active App (`PageConfig::auto_app` matched against `windows_state`) | files: `src/layout.rs`, `src/index.html`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.9 Extended Hotkey Keys (`backspace`, `delete`, `home`, `end`, `pgup`, `pgdn`, `insert`, `capslock`, `num0..9`) & `type_text` (`KEYEVENTF_UNICODE`) | files: `src/protocol.rs`, `src/actions.rs`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.10 In-App Discord Setup API (`GET/POST /api/discord/config`, loopback-only, never returns secrets) | files: `src/server.rs`, `src/main.rs`
+- [x] (audit fixes applied — awaiting local build/verify) Audit #1-#6: token auth on `/api/*`, immediate WS disconnect on `auth_rotated`, stale `selected_ip` fallback, `save_token` error propagation, first-token `validate_app_target` check, `qr_svg_contains_path` test | files: `src/server.rs`, `src/protocol.rs`, `src/index.html`
 
 ---
 
@@ -39,26 +45,20 @@
 
 ## P1 — Tinggi (Quick Wins & Produktivitas Harian)
 - [ ] **Checkpoint P1-A**: `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo build --release` + mobile phone UX test pass (Add to Home Screen, Wake Lock, reconnect, tap pulse).
-- [ ] **[NEXT URGENT]** P1.4 Album Art Endpoint (`GET /api/media/art` from cached SMTC thumbnail) | files: `src/media.rs`, `src/server.rs`, `src/index.html` | Verify: `MediaPlayer` displays real cover art and updates when track changes.
-- [ ] P1.5 Exact Master Volume Readout & Direct Set (`0-100%`) + SMTC Media Seek/Scrubbing | files: `src/media.rs`, `src/actions.rs`, `src/server.rs`, `src/index.html` | Verify: slider reflects actual Windows volume and seeks media timeline.
-- [ ] P1.6 Extended Power Controls (Sleep, Restart, Shutdown, Sign Out, Turn Off Monitor — all hold-to-confirm) | files: `src/actions.rs`, `src/layout.rs`, `src/index.html`, `src/editor.html` | Verify: quick tap does not fire; hold triggers action cleanly.
-- [ ] **Checkpoint P1-B**: `cargo test`, `cargo clippy`, `cargo build --release` pass; media & power verified.
-- [ ] P1.7 Multi-Action Sequences / Macros (`WidgetKind::Sequence` with step list + delay, capped at 10 steps) | files: `src/layout.rs`, `src/actions.rs`, `src/editor.html` | Verify: unit test validates step limits; single tap runs sequence in order.
-- [ ] P1.8 Auto-Switch Page by Active App (hook into `src/windows_list.rs` active `hwnd`) | files: `src/windows_list.rs`, `src/layout.rs`, `src/index.html`, `src/editor.html` | Verify: focusing mapped app switches remote display page automatically.
-- [ ] P1.9 Extended Hotkey Keys (`backspace`, `delete`, `home`, `end`, `pgup`, `pgdn`, `numpad`) & `type_text` | files: `src/protocol.rs`, `src/actions.rs` | Verify: `cargo test` parses all new keys and `type_text` outputs Unicode string.
-- [ ] **Checkpoint P1-C**: `cargo test`, `cargo clippy`, `cargo build --release` pass.
-- [ ] P1.10 In-App Discord Setup Wizard (configure `client_id`/`client_secret` + OAuth link in GUI, no manual JSON edit) | files: `src/discord_config.rs`, `src/server.rs`, `src/editor.html` | Verify: saving credentials works loopback-only without exposing secrets on LAN.
-- [ ] P1.11 Multiple Profiles & Import / Export Layout JSON | files: `src/layout.rs`, `src/server.rs`, `src/editor.html` | Verify: export downloads valid `.json`, import validates and restores profile cleanly.
-- [ ] P1.12 Undo / Redo Stack (`Ctrl+Z` / `Ctrl+Y`) in `/editor` | files: `src/editor.html` | Verify: move/resize/delete/edit reverts and reapplies cleanly without losing state.
-- [ ] P1.13 Drag-to-Reorder Pages & Duplicate Widget / Page in `/editor` | files: `src/editor.html` | Verify: reordered pages persist across save and reload.
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.4 Album Art Endpoint (`GET /api/media/art` from cached SMTC thumbnail via `Storage_Streams`) | files: `Cargo.toml`, `src/media.rs`, `src/server.rs`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.5 Exact Master Volume Readout & Direct Set (`0-100%`) + SMTC Media Seek (`set_volume`, `media_seek` via `Win32_Media_Audio_Endpoints`) | files: `Cargo.toml`, `src/media.rs`, `src/actions.rs`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.11 Import / Export Layout JSON UI in `/editor` | files: `src/editor.html`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.12 Undo / Redo Stack (`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`) in `/editor` | files: `src/editor.html`
+- [x] (code done, lowered from P1 — awaiting local build/verify) P1.13 Drag-to-Reorder Pages & Duplicate Page UI in `/editor` (Duplicate Widget already present) | files: `src/editor.html`
+- [x] (audit fix applied — awaiting local build/verify) Shared `write_atomic` helper across `save_layout`, `save_token`, `save_network_config`, `DiscordConfig::save` + inner step validation in `validate_sequence` + unit test | files: `src/layout.rs`, `src/discord_config.rs`, `src/server.rs`
 - [ ] **Checkpoint P1-D**: full tests + build pass; editor workflow verified end-to-end.
 
 ---
 
 ## P2 — Menengah (Kontrol Audio, Monitoring Sistem & Kenyamanan Shell)
-- [ ] P2.1 System Tray Icon & Minimize-to-Tray (Open, Copy URL, Quit) | files: `src/main.rs`, `Cargo.toml` (ask before adding `tray-icon` or use Win32 `Shell_NotifyIconW`) | Verify: closing window hides to tray and phone stays connected.
-- [ ] P2.2 Start with Windows Toggle (Startup shortcut / Run key setting) | files: `src/main.rs`, `src/editor.html` | Verify: toggling creates/removes entry cleanly.
-- [ ] P2.3 Paired Devices List & One-Click Revoke | files: `src/server.rs`, `src/editor.html` | Verify: active WS clients listed and disconnect immediately on revoke.
+- [x] (code done, lowered from P2 — awaiting local build/verify) P2.1 System Tray Icon & Minimize-to-Tray (Open, Copy URL, Quit via Win32 `Shell_NotifyIconW`) | files: `Cargo.toml`, `src/tray.rs`, `src/main.rs`
+- [x] (code done, lowered from P2 — awaiting local build/verify) P2.2 Start with Windows Toggle (`HKCU\...\Run\RemoteDeck` + `GET/POST /api/autostart` + UI checkbox) | files: `src/server.rs`, `src/editor.html`
+- [ ] **[NEXT URGENT]** P2.3 Paired Devices List & One-Click Revoke | files: `src/server.rs`, `src/editor.html` | Verify: active WS clients listed and disconnect immediately on revoke.
 - [ ] P2.4 View-Only vs. Control Mode Per Device (separate QR/token scope) | files: `src/server.rs`, `src/index.html` | Verify: view-only client receives state updates but commands return 403/error.
 - [ ] **Checkpoint P2-A**: tray, startup, and multi-device auth verified.
 - [ ] P2.5 Per-App Volume Mixer (Windows Core Audio / WASAPI faders) | files: new `src/audio.rs`, `src/server.rs`, `src/layout.rs`, `src/index.html` | Verify: per-app faders adjust target app volume independently.

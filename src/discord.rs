@@ -11,7 +11,9 @@ use tokio::sync::{RwLock, broadcast};
 
 use crate::{
     discord_config::DiscordConfig,
-    discord_ipc::{OP_CLOSE, OP_FRAME, OP_PING, OP_PONG, connect_pipe, handshake, read_frame, write_frame},
+    discord_ipc::{
+        OP_CLOSE, OP_FRAME, OP_PING, OP_PONG, connect_pipe, handshake, read_frame, write_frame,
+    },
 };
 
 const MAX_NOTIFICATIONS: usize = 10;
@@ -294,7 +296,8 @@ pub fn apply_rpc_event(
             .unwrap_or("")
             .to_string();
         update_state(state, tx, |s| {
-            s.notifications.insert(0, DiscordNotification { title, body });
+            s.notifications
+                .insert(0, DiscordNotification { title, body });
             s.notifications.truncate(MAX_NOTIFICATIONS);
         });
     }

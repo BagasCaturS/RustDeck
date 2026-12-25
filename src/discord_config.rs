@@ -41,8 +41,9 @@ impl DiscordConfig {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let raw = serde_json::to_string_pretty(self).map_err(|e| format!("serialize failed: {e}"))?;
-        fs::write(path, raw).map_err(|e| format!("write failed: {e}"))
+        let raw =
+            serde_json::to_string_pretty(self).map_err(|e| format!("serialize failed: {e}"))?;
+        crate::layout::write_atomic(path, &raw, true)
     }
 }
 

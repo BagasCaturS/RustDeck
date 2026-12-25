@@ -1,3 +1,9 @@
 target/
 discord.json
 layout.json
+auth.json
+network.json
+*.json.bak
+*.json.tmp
+*.corrupt.bak
+.commandcode/

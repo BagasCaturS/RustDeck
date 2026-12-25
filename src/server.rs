@@ -5,6 +5,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use axum::{
@@ -22,11 +23,12 @@ use tokio::sync::{RwLock, broadcast};
 
 use crate::{
     actions,
-    discord::{DiscordHandle, DiscordState},
-    layout::{LayoutConfig, save_layout},
-    media::{MediaHandle, MediaState},
+    discord::DiscordHandle,
+    discord_config::DiscordConfig,
+    layout::{LayoutConfig, save_layout, validate_sequence, write_atomic},
+    media::MediaHandle,
     protocol::{CommandResponse, parse_command},
-    windows_list::{WindowsHandle, WindowsState},
+    windows_list::WindowsHandle,
 };
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -59,13 +61,8 @@ pub fn load_network_config(path: &Path) -> NetworkConfig {
 }
 
 fn save_network_config(path: &Path, cfg: &NetworkConfig) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
     let body = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, body).map_err(|e| format!("write failed: {e}"))?;
-    fs::rename(&tmp, path).map_err(|e| format!("rename failed: {e}"))
+    write_atomic(path, &body, false)
 }
 
 pub fn list_lan_ips() -> Vec<String> {
@@ -90,9 +87,11 @@ pub fn list_lan_ips() -> Vec<String> {
     ips
 }
 
-pub fn resolve_display_ip(cfg: &NetworkConfig) -> String {
+pub fn resolve_display_ip(cfg: &NetworkConfig, available_ips: &[String]) -> String {
+    // Audit fix: only trust saved selected_ip if that adapter IP still exists.
     if let Some(ip) = cfg.selected_ip.as_deref()
         && ip.parse::<Ipv4Addr>().is_ok()
+        && available_ips.iter().any(|a| a == ip)
     {
         return ip.to_string();
     }
@@ -107,6 +106,7 @@ pub struct AppState {
     pub layout_path: PathBuf,
     pub auth_token: Arc<RwLock<String>>,
     pub auth_path: PathBuf,
+    pub discord_path: PathBuf,
     pub network: Arc<RwLock<NetworkConfig>>,
     pub network_path: PathBuf,
     pub bound_port: u16,
@@ -123,8 +123,22 @@ struct AuthFile {
 }
 
 #[derive(Deserialize)]
-struct WsQuery {
+struct AuthQuery {
     token: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DiscordConfigPublic {
+    configured: bool,
+    client_id: String,
+    redirect_uri: String,
+}
+
+#[derive(Deserialize)]
+struct DiscordConfigUpdate {
+    client_id: String,
+    #[serde(default)]
+    client_secret: String,
 }
 
 #[derive(Serialize)]
@@ -178,20 +192,16 @@ pub fn load_or_create_token(path: &Path) -> String {
         return parsed.token;
     }
     let token = generate_token();
-    save_token(path, &token);
+    let _ = save_token(path, &token);
     token
 }
 
-fn save_token(path: &Path, token: &str) {
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    if let Ok(body) = serde_json::to_string_pretty(&AuthFile { token: token.into() }) {
-        let tmp = path.with_extension("json.tmp");
-        if fs::write(&tmp, body).is_ok() {
-            let _ = fs::rename(&tmp, path);
-        }
-    }
+fn save_token(path: &Path, token: &str) -> Result<(), String> {
+    let body = serde_json::to_string_pretty(&AuthFile {
+        token: token.into(),
+    })
+    .map_err(|e| format!("serialize failed: {e}"))?;
+    write_atomic(path, &body, false)
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -203,6 +213,15 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= x ^ y;
     }
     diff == 0
+}
+
+async fn is_authorized(addr: SocketAddr, query: &AuthQuery, state: &AppState) -> bool {
+    if addr.ip().is_loopback() {
+        return true;
+    }
+    let expected = state.auth_token.read().await;
+    let provided = query.token.as_deref().unwrap_or("");
+    constant_time_eq(provided.as_bytes(), expected.as_bytes())
 }
 
 #[cfg(target_os = "windows")]
@@ -235,10 +254,16 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/discord/callback", get(discord_callback))
         .route("/api/info", get(get_info))
+        .route("/api/autostart", get(get_autostart).post(set_autostart_api))
         .route("/api/auth/regenerate", post(regenerate_auth))
         .route("/api/network", post(update_network))
         .route("/api/discord", get(get_discord))
+        .route(
+            "/api/discord/config",
+            get(get_discord_config).post(save_discord_config),
+        )
         .route("/api/media", get(get_media))
+        .route("/api/media/art", get(get_media_art))
         .route("/api/windows", get(get_windows))
         .route("/api/window-icon/{hwnd}", get(get_window_icon))
         .route("/api/layout", get(get_layout).put(put_layout))
@@ -255,21 +280,126 @@ async fn editor() -> Html<&'static str> {
 }
 
 async fn manifest_json() -> impl IntoResponse {
-    let body = r#"{"name":"RemoteDeck","short_name":"RemoteDeck","start_url":"/","display":"standalone","background_color":"#0b0a0c","theme_color":"#0b0a0c","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}"#;
+    let body = r##"{"name":"RemoteDeck","short_name":"RemoteDeck","start_url":"/","display":"standalone","background_color":"#0b0a0c","theme_color":"#0b0a0c","icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}"##;
     ([(header::CONTENT_TYPE, "application/manifest+json")], body)
 }
 
 async fn icon_svg() -> impl IntoResponse {
     const ICON_SVG: &str = include_str!("../assets/icon.svg");
-    ([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "public, max-age=86400")], ICON_SVG)
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        ICON_SVG,
+    )
 }
 
 async fn health() -> &'static str {
     "ok"
 }
 
+#[derive(Serialize, Deserialize)]
+struct AutostartState {
+    enabled: bool,
+}
+
+#[cfg(target_os = "windows")]
+fn is_autostart_enabled() -> bool {
+    std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+            "/v",
+            "RemoteDeck",
+        ])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_autostart_enabled() -> bool {
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn apply_autostart(enabled: bool) -> Result<(), String> {
+    if enabled {
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+        let quoted = format!("\"{}\"", exe.display());
+        let status = std::process::Command::new("reg")
+            .args([
+                "add",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "RemoteDeck",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &quoted,
+                "/f",
+            ])
+            .status()
+            .map_err(|e| format!("reg add failed: {e}"))?;
+        if !status.success() {
+            return Err("reg add returned non-zero status".into());
+        }
+        Ok(())
+    } else {
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "RemoteDeck",
+                "/f",
+            ])
+            .status();
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_autostart(_enabled: bool) -> Result<(), String> {
+    Err("only supported on Windows".into())
+}
+
+async fn get_autostart(ConnectInfo(addr): ConnectInfo<SocketAddr>) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    Json(AutostartState {
+        enabled: is_autostart_enabled(),
+    })
+    .into_response()
+}
+
+async fn set_autostart_api(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(req): Json<AutostartState>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(CommandResponse::err(
+                "autostart updates allowed from host PC only",
+            )),
+        );
+    }
+    match apply_autostart(req.enabled) {
+        Ok(()) => (StatusCode::OK, Json(CommandResponse::ok())),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(CommandResponse::err(e)),
+        ),
+    }
+}
+
 async fn discord_callback() -> Html<&'static str> {
-    Html("<!doctype html><html><body style='font-family:sans-serif;background:#0f1115;color:#eef1f5;padding:32px'><h2>Discord authorization received</h2><p>You can close this tab and return to RemoteDeck.</p></body></html>")
+    Html(
+        "<!doctype html><html><body style='font-family:sans-serif;background:#0f1115;color:#eef1f5;padding:32px'><h2>Discord authorization received</h2><p>You can close this tab and return to RemoteDeck.</p></body></html>",
+    )
 }
 
 async fn get_info(
@@ -277,8 +407,8 @@ async fn get_info(
     State(state): State<AppState>,
 ) -> Json<AppInfo> {
     let net_cfg = state.network.read().await.clone();
-    let selected_ip = resolve_display_ip(&net_cfg);
     let available_ips = list_lan_ips();
+    let selected_ip = resolve_display_ip(&net_cfg, &available_ips);
     let scheme = "http";
     let base_url = format!("{scheme}://{selected_ip}:{}", state.bound_port);
     let remote_url = if addr.ip().is_loopback() {
@@ -311,6 +441,66 @@ async fn get_info(
         layout_path: state.layout_path.display().to_string(),
         qr_svg,
     })
+}
+
+async fn get_discord_config(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let cfg = DiscordConfig::load(&state.discord_path);
+    Json(DiscordConfigPublic {
+        configured: cfg.is_configured(),
+        client_id: cfg.client_id,
+        redirect_uri: cfg.redirect_uri,
+    })
+    .into_response()
+}
+
+async fn save_discord_config(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<AppState>,
+    Json(req): Json<DiscordConfigUpdate>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(CommandResponse::err(
+                "discord config updates allowed from host PC only",
+            )),
+        );
+    }
+    let client_id = req.client_id.trim().to_string();
+    if client_id.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(CommandResponse::err("client_id cannot be empty")),
+        );
+    }
+    let mut cfg = DiscordConfig::load(&state.discord_path);
+    let secret = req.client_secret.trim();
+    if !secret.is_empty() && secret != cfg.client_secret {
+        cfg.client_secret = secret.to_string();
+        cfg.access_token = None;
+    }
+    cfg.client_id = client_id;
+    if !cfg.is_configured() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(CommandResponse::err(
+                "client_secret is required on first setup",
+            )),
+        );
+    }
+    match cfg.save(&state.discord_path) {
+        Ok(()) => (StatusCode::OK, Json(CommandResponse::ok())),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(CommandResponse::err(e)),
+        ),
+    }
 }
 
 async fn update_network(
@@ -387,12 +577,20 @@ async fn regenerate_auth(
     if !addr.ip().is_loopback() {
         return (
             StatusCode::FORBIDDEN,
-            Json(CommandResponse::err("token regeneration allowed from host PC only")),
+            Json(CommandResponse::err(
+                "token regeneration allowed from host PC only",
+            )),
         );
     }
     let next = generate_token();
-    save_token(&state.auth_path, &next);
+    if let Err(e) = save_token(&state.auth_path, &next) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(CommandResponse::err(e)),
+        );
+    }
     *state.auth_token.write().await = next;
+    let _ = state.tx.send(r#"{"event":"auth_rotated"}"#.into());
     (StatusCode::OK, Json(CommandResponse::ok()))
 }
 
@@ -415,19 +613,71 @@ fn render_qr_svg(data: &str) -> Option<String> {
     ))
 }
 
-async fn get_discord(State(state): State<AppState>) -> Json<DiscordState> {
-    Json(state.discord.state.read().await.clone())
+async fn get_discord(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(state.discord.state.read().await.clone()).into_response()
 }
 
-async fn get_media(State(state): State<AppState>) -> Json<MediaState> {
-    Json(state.media.state.read().await.clone())
+async fn get_media(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(state.media.state.read().await.clone()).into_response()
 }
 
-async fn get_windows(State(state): State<AppState>) -> Json<WindowsState> {
-    Json(state.windows.state.read().await.clone())
+async fn get_media_art(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let guard = state.media.art.read().await;
+    match guard.as_ref() {
+        Some((ct, bytes)) => (
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, ct.clone()),
+                (header::CACHE_CONTROL, "no-store".to_string()),
+            ],
+            bytes.clone(),
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
-async fn get_window_icon(AxumPath(hwnd): AxumPath<u64>) -> impl IntoResponse {
+async fn get_windows(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(state.windows.state.read().await.clone()).into_response()
+}
+
+async fn get_window_icon(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    AxumPath(hwnd): AxumPath<u64>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     match crate::windows_list::get_window_icon_bmp(hwnd) {
         Some(bmp) => (
             StatusCode::OK,
@@ -442,8 +692,15 @@ async fn get_window_icon(AxumPath(hwnd): AxumPath<u64>) -> impl IntoResponse {
     }
 }
 
-async fn get_layout(State(state): State<AppState>) -> Json<LayoutConfig> {
-    Json(state.layout.read().await.clone())
+async fn get_layout(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(query): Query<AuthQuery>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(state.layout.read().await.clone()).into_response()
 }
 
 async fn put_layout(
@@ -454,7 +711,9 @@ async fn put_layout(
     if !addr.ip().is_loopback() {
         return (
             StatusCode::FORBIDDEN,
-            Json(CommandResponse::err("editor updates allowed from host PC only")),
+            Json(CommandResponse::err(
+                "editor updates allowed from host PC only",
+            )),
         );
     }
     if let Err(e) = save_layout(&state.layout_path, &next) {
@@ -467,22 +726,19 @@ async fn put_layout(
 
 async fn ws_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    Query(query): Query<WsQuery>,
+    Query(query): Query<AuthQuery>,
     ws: WebSocketUpgrade,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
-    if !addr.ip().is_loopback() {
-        let expected = state.auth_token.read().await;
-        let provided = query.token.as_deref().unwrap_or("");
-        if !constant_time_eq(provided.as_bytes(), expected.as_bytes()) {
-            return StatusCode::UNAUTHORIZED.into_response();
-        }
+    if !is_authorized(addr, &query, &state).await {
+        return StatusCode::UNAUTHORIZED.into_response();
     }
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+    let is_loopback = addr.ip().is_loopback();
+    ws.on_upgrade(move |socket| handle_socket(socket, state, is_loopback))
         .into_response()
 }
 
-async fn handle_socket(mut socket: WebSocket, state: AppState) {
+async fn handle_socket(mut socket: WebSocket, state: AppState, is_loopback: bool) {
     let mut rx = state.tx.subscribe();
     loop {
         tokio::select! {
@@ -503,6 +759,31 @@ async fn handle_socket(mut socket: WebSocket, state: AppState) {
                             Ok(()) => CommandResponse::ok(),
                             Err(e) => CommandResponse::err(e),
                         },
+                        "sequence" => {
+                            let parsed = match cmd.payload.as_deref() {
+                                Some(payload) => validate_sequence(payload),
+                                None => Err("missing sequence payload".to_string()),
+                            };
+                            match parsed {
+                                Ok(steps) => {
+                                    let discord = state.discord.clone();
+                                    tokio::spawn(async move {
+                                        for step in steps {
+                                            match step.action.as_str() {
+                                                "discord_toggle_mute" => { let _ = discord.toggle_mute().await; }
+                                                "discord_toggle_deafen" => { let _ = discord.toggle_deafen().await; }
+                                                other => { let _ = actions::execute_command(other, step.payload.as_deref()); }
+                                            }
+                                            if step.delay_ms > 0 {
+                                                tokio::time::sleep(Duration::from_millis(step.delay_ms)).await;
+                                            }
+                                        }
+                                    });
+                                    CommandResponse::ok()
+                                }
+                                Err(e) => CommandResponse::err(e),
+                            }
+                        }
                         other => match actions::execute_command(other, cmd.payload.as_deref()) {
                             Ok(()) => CommandResponse::ok(),
                             Err(e) => CommandResponse::err(e),
@@ -517,10 +798,15 @@ async fn handle_socket(mut socket: WebSocket, state: AppState) {
                 }
             }
             event = rx.recv() => {
-                if let Ok(text) = event
-                    && socket.send(Message::Text(text.into())).await.is_err()
-                {
-                    break;
+                if let Ok(text) = event {
+                    // Audit fix: disconnect existing LAN clients immediately when pairing token rotates.
+                    if !is_loopback && text == r#"{"event":"auth_rotated"}"# {
+                        let _ = socket.send(Message::Close(None)).await;
+                        break;
+                    }
+                    if socket.send(Message::Text(text.into())).await.is_err() {
+                        break;
+                    }
                 }
             }
         }
@@ -550,5 +836,21 @@ mod tests {
         let cfg = NetworkConfig::default();
         assert_eq!(cfg.port, DEFAULT_PORT);
         assert!(cfg.selected_ip.is_none());
+    }
+
+    #[test]
+    fn stale_selected_ip_falls_back() {
+        let cfg = NetworkConfig {
+            port: 8080,
+            selected_ip: Some("10.255.255.99".into()),
+        };
+        let available = vec!["192.168.1.10".to_string()];
+        assert_ne!(resolve_display_ip(&cfg, &available), "10.255.255.99");
+    }
+
+    #[test]
+    fn qr_svg_contains_path() {
+        let svg = render_qr_svg("127.0.0.1:8080").expect("qr svg");
+        assert!(svg.contains("<path d='M"));
     }
 }

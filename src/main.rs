@@ -9,6 +9,7 @@ mod layout;
 mod media;
 mod protocol;
 mod server;
+mod tray;
 mod windows_list;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -16,7 +17,7 @@ use std::{net::SocketAddr, sync::Arc};
 use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop},
+    event_loop::ControlFlow,
     window::WindowBuilder,
 };
 use tokio::sync::{RwLock, broadcast, oneshot};
@@ -57,7 +58,7 @@ fn main() {
             let auth_token = server::load_or_create_token(&auth_path);
             let (tx, _) = broadcast::channel::<String>(64);
 
-            let discord_handle = discord::DiscordHandle::spawn(discord_path, tx.clone());
+            let discord_handle = discord::DiscordHandle::spawn(discord_path.clone(), tx.clone());
             let media_handle = media::MediaHandle::spawn(tx.clone());
             let windows_handle = windows_list::WindowsHandle::spawn(tx.clone());
 
@@ -66,6 +67,7 @@ fn main() {
                 layout_path: layout_path.clone(),
                 auth_token: Arc::new(RwLock::new(auth_token)),
                 auth_path,
+                discord_path,
                 network: Arc::new(RwLock::new(network_cfg)),
                 network_path,
                 bound_port: port,
@@ -113,7 +115,8 @@ fn main() {
         return;
     }
 
-    let event_loop = EventLoop::new();
+    let event_loop =
+        tao::event_loop::EventLoopBuilder::<tray::TrayEvent>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title("RemoteDeck")
         .with_inner_size(LogicalSize::new(1360.0, 860.0))
@@ -122,29 +125,47 @@ fn main() {
         .build(&event_loop)
         .expect("failed to create RemoteDeck window");
 
-    let _webview = WebViewBuilder::new()
+    let webview = WebViewBuilder::new()
         .with_url(&editor_url)
         .with_background_color((12, 15, 20, 255))
         .build(&window)
         .expect("failed to create WebView2 view");
+
+    tray::spawn_tray(event_loop.create_proxy());
 
     let mut shutdown_tx = Some(shutdown_tx);
     let mut server_thread = Some(server_thread);
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            if let Some(tx) = shutdown_tx.take() {
-                let _ = tx.send(());
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                // Hide to system tray so connected phones stay active.
+                window.set_visible(false);
             }
-            if let Some(handle) = server_thread.take() {
-                let _ = handle.join();
+            Event::UserEvent(tray::TrayEvent::Open) => {
+                window.set_visible(true);
+                window.set_focus();
             }
-            *control_flow = ControlFlow::Exit;
+            Event::UserEvent(tray::TrayEvent::CopyUrl) => {
+                // Open Connect Phone modal so user can copy or scan the latest token URL.
+                window.set_visible(true);
+                window.set_focus();
+                let _ = webview.evaluate_script("document.getElementById('connect-btn')?.click();");
+            }
+            Event::UserEvent(tray::TrayEvent::Quit) => {
+                if let Some(tx) = shutdown_tx.take() {
+                    let _ = tx.send(());
+                }
+                if let Some(handle) = server_thread.take() {
+                    let _ = handle.join();
+                }
+                *control_flow = ControlFlow::Exit;
+            }
+            _ => {}
         }
     });
 }

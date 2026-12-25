@@ -1,12 +1,19 @@
-use crate::protocol::{MediaAction, parse_hotkey, validate_app_target, validate_url};
+use crate::protocol::{
+    MediaAction, parse_hotkey, validate_app_target, validate_power_action, validate_type_text,
+    validate_url,
+};
 
 #[cfg(windows)]
 use windows::Win32::{
+    Foundation::{LPARAM, WPARAM},
     System::Shutdown::LockWorkStation,
-    UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput,
-        VIRTUAL_KEY, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_VOLUME_DOWN,
-        VK_VOLUME_MUTE, VK_VOLUME_UP,
+    UI::{
+        Input::KeyboardAndMouse::{
+            INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+            KEYEVENTF_UNICODE, SendInput, VIRTUAL_KEY, VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE,
+            VK_MEDIA_PREV_TRACK, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP,
+        },
+        WindowsAndMessaging::{HWND_BROADCAST, SC_MONITORPOWER, SendMessageW, WM_SYSCOMMAND},
     },
 };
 
@@ -30,6 +37,27 @@ fn key_input(vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
             ki: KEYBDINPUT {
                 wVk: vk,
                 wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+#[cfg(windows)]
+fn unicode_input(unit: u16, keyup: bool) -> INPUT {
+    let flags = if keyup {
+        KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+    } else {
+        KEYEVENTF_UNICODE
+    };
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0),
+                wScan: unit,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
@@ -71,6 +99,21 @@ pub fn execute_command(action: &str, payload: Option<&str>) -> Result<(), String
             }
             Ok(())
         }
+        "type_text" => {
+            let text = payload.ok_or("missing text payload")?;
+            validate_type_text(text)?;
+            let utf16: Vec<u16> = text.encode_utf16().collect();
+            let mut inputs = Vec::with_capacity(utf16.len() * 2);
+            for unit in utf16 {
+                inputs.push(unicode_input(unit, false));
+                inputs.push(unicode_input(unit, true));
+            }
+            let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+            if sent != inputs.len() as u32 {
+                return Err(format!("SendInput sent {sent}/{} events", inputs.len()));
+            }
+            Ok(())
+        }
         "open_url" => {
             let url = payload.ok_or("missing url payload")?.trim();
             validate_url(url)?;
@@ -87,7 +130,9 @@ pub fn execute_command(action: &str, payload: Option<&str>) -> Result<(), String
                 .split_once(':')
                 .map(|(scheme, _)| {
                     scheme.len() >= 2
-                        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '+')
+                        && scheme
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '+')
                 })
                 .unwrap_or(false)
                 && !target.contains(' ');
@@ -112,13 +157,72 @@ pub fn execute_command(action: &str, payload: Option<&str>) -> Result<(), String
         }
         "focus_window" => {
             let raw = payload.ok_or("missing window handle")?.trim();
-            let hwnd: u64 = raw.parse().map_err(|_| format!("invalid window handle: {raw}"))?;
+            let hwnd: u64 = raw
+                .parse()
+                .map_err(|_| format!("invalid window handle: {raw}"))?;
             crate::windows_list::focus_window(hwnd)
         }
-        "power_lock" => unsafe {
-            LockWorkStation().map_err(|e| format!("LockWorkStation failed: {e}"))
-        },
+        "power_lock" => execute_power("lock"),
+        "power_action" => {
+            let kind = payload.ok_or("missing power action")?.trim();
+            execute_power(kind)
+        }
+        "set_volume" => {
+            let raw = payload.ok_or("missing volume payload")?.trim();
+            let pct: u8 = raw.parse().map_err(|_| format!("invalid volume: {raw}"))?;
+            if pct > 100 {
+                return Err("volume must be between 0 and 100".into());
+            }
+            crate::media::set_master_volume(pct)
+        }
+        "media_seek" => {
+            let raw = payload.ok_or("missing seek payload")?.trim();
+            let ms: u64 = raw
+                .parse()
+                .map_err(|_| format!("invalid seek position: {raw}"))?;
+            crate::media::seek_current_session(ms)
+        }
         other => Err(format!("unknown action: {other}")),
+    }
+}
+
+#[cfg(windows)]
+fn execute_power(kind: &str) -> Result<(), String> {
+    validate_power_action(kind)?;
+    match kind.to_ascii_lowercase().as_str() {
+        "lock" => unsafe { LockWorkStation().map_err(|e| format!("LockWorkStation failed: {e}")) },
+        "monitor_off" => {
+            unsafe {
+                SendMessageW(
+                    HWND_BROADCAST,
+                    WM_SYSCOMMAND,
+                    Some(WPARAM(SC_MONITORPOWER as usize)),
+                    Some(LPARAM(2)),
+                );
+            }
+            Ok(())
+        }
+        "sleep" => std::process::Command::new("rundll32")
+            .args(["powrprof.dll,SetSuspendState", "0,1,0"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("failed to sleep: {e}")),
+        "sign_out" => std::process::Command::new("shutdown")
+            .arg("/l")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("failed to sign out: {e}")),
+        "restart" => std::process::Command::new("shutdown")
+            .args(["/r", "/t", "0"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("failed to restart: {e}")),
+        "shutdown" => std::process::Command::new("shutdown")
+            .args(["/s", "/t", "0"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("failed to shutdown: {e}")),
+        other => Err(format!("unsupported power action: {other}")),
     }
 }
 

@@ -70,6 +70,23 @@ pub fn validate_url(url: &str) -> Result<(), String> {
     }
 }
 
+pub fn validate_power_action(kind: &str) -> Result<(), String> {
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "lock" | "sleep" | "monitor_off" | "sign_out" | "restart" | "shutdown" => Ok(()),
+        other => Err(format!("unsupported power action: {other}")),
+    }
+}
+
+pub fn validate_type_text(text: &str) -> Result<(), String> {
+    if text.is_empty() {
+        return Err("text cannot be empty".into());
+    }
+    if text.chars().count() > 512 {
+        return Err("text exceeds 512 character limit".into());
+    }
+    Ok(())
+}
+
 // shortcut: static denylist blocks raw script hosts/interpreters; upgrade to user-editable allowlist if needed
 pub fn validate_app_target(target: &str) -> Result<(), String> {
     let trimmed = target.trim();
@@ -85,11 +102,16 @@ pub fn validate_app_target(target: &str) -> Result<(), String> {
             return Err(format!("disallowed target scheme: {bad_scheme}"));
         }
     }
-    let exe_name = lower
+    // Audit fix: inspect the first executable token so trailing arguments cannot bypass denylist.
+    let first_token = if let Some(rest) = lower.strip_prefix('"') {
+        rest.split('"').next().unwrap_or("")
+    } else {
+        lower.split_whitespace().next().unwrap_or("")
+    };
+    let exe_name = first_token
         .rsplit(['\\', '/'])
         .next()
-        .unwrap_or(&lower)
-        .trim_end_matches('"');
+        .unwrap_or(first_token);
     const BLOCKED: &[&str] = &[
         "cmd",
         "cmd.exe",
@@ -130,11 +152,29 @@ pub fn parse_hotkey(combo: &str) -> Result<Vec<u16>, String> {
             "enter" | "return" => 0x0D,
             "tab" => 0x09,
             "esc" | "escape" => 0x1B,
+            "backspace" | "bs" => 0x08,
+            "delete" | "del" => 0x2E,
+            "insert" | "ins" => 0x2D,
+            "home" => 0x24,
+            "end" => 0x23,
+            "pgup" | "pageup" => 0x21,
+            "pgdn" | "pagedown" => 0x22,
+            "capslock" => 0x14,
             "up" => 0x26,
             "down" => 0x28,
             "left" => 0x25,
             "right" => 0x27,
             "printscreen" | "prtsc" => 0x2C,
+            "num0" => 0x60,
+            "num1" => 0x61,
+            "num2" => 0x62,
+            "num3" => 0x63,
+            "num4" => 0x64,
+            "num5" => 0x65,
+            "num6" => 0x66,
+            "num7" => 0x67,
+            "num8" => 0x68,
+            "num9" => 0x69,
             "f1" => 0x70,
             "f2" => 0x71,
             "f3" => 0x72,
@@ -190,6 +230,9 @@ mod tests {
     fn parses_hotkey_combo() {
         let keys = parse_hotkey("ctrl+shift+m").unwrap();
         assert_eq!(keys, vec![0x11, 0x10, 0x4D]);
+        assert_eq!(parse_hotkey("ctrl+backspace").unwrap(), vec![0x11, 0x08]);
+        assert_eq!(parse_hotkey("pgdn").unwrap(), vec![0x22]);
+        assert_eq!(parse_hotkey("num5").unwrap(), vec![0x65]);
         assert!(parse_hotkey("").is_err());
         assert!(parse_hotkey("ctrl+badkey").is_err());
     }
@@ -198,9 +241,19 @@ mod tests {
     fn blocks_sensitive_app_targets() {
         assert!(validate_app_target("").is_err());
         assert!(validate_app_target("cmd.exe").is_err());
+        assert!(validate_app_target("cmd.exe /c whoami").is_err());
         assert!(validate_app_target(r"C:\Windows\System32\powershell.exe").is_err());
         assert!(validate_app_target("javascript:alert(1)").is_err());
         assert!(validate_app_target("spotify").is_ok());
         assert!(validate_app_target("steam://open/main").is_ok());
+    }
+
+    #[test]
+    fn validates_power_and_type_text() {
+        assert!(validate_power_action("sleep").is_ok());
+        assert!(validate_power_action("monitor_off").is_ok());
+        assert!(validate_power_action("format_disk").is_err());
+        assert!(validate_type_text("hello").is_ok());
+        assert!(validate_type_text("").is_err());
     }
 }
