@@ -1,21 +1,25 @@
 use std::{
-    collections::hash_map::RandomState,
+    collections::{HashMap, HashSet, hash_map::RandomState},
     fs,
     hash::{BuildHasher, Hasher},
     net::{IpAddr, Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use axum::{
     Json, Router,
     extract::{
-        ConnectInfo, Path as AxumPath, Query, State,
+        ConnectInfo, Path as AxumPath, Query, Request, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
     http::{StatusCode, header},
-    response::{Html, IntoResponse},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -35,6 +39,8 @@ const INDEX_HTML: &str = include_str!("index.html");
 const EDITOR_HTML: &str = include_str!("editor.html");
 
 pub const DEFAULT_PORT: u16 = 8080;
+
+static NEXT_CLIENT_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NetworkConfig {
@@ -106,6 +112,8 @@ pub struct AppState {
     pub layout_path: PathBuf,
     pub auth_token: Arc<RwLock<String>>,
     pub auth_path: PathBuf,
+    pub clients: Arc<Mutex<HashMap<u64, ClientInfo>>>,
+    pub revoked: Arc<Mutex<HashSet<String>>>,
     pub discord_path: PathBuf,
     pub network: Arc<RwLock<NetworkConfig>>,
     pub network_path: PathBuf,
@@ -115,6 +123,72 @@ pub struct AppState {
     pub discord: DiscordHandle,
     pub media: MediaHandle,
     pub windows: WindowsHandle,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ClientInfo {
+    pub id: u64,
+    pub ip: String,
+    pub label: String,
+    pub connected_at: u64,
+}
+
+fn client_revoked_event(id: u64) -> String {
+    format!(r#"{{"event":"client_revoked","id":{id}}}"#)
+}
+
+// shortcut: blocks exact IP + User-Agent until token rotation or restart, upgrade to per-device tokens for strong pairing
+fn client_key(ip: &str, label: &str) -> String {
+    format!("{ip}\n{label}")
+}
+
+fn origin_matches_host(origin: &str, host: &str) -> bool {
+    let Some((scheme, rest)) = origin.trim().split_once("://") else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let authority = rest.trim_end_matches('/');
+    !authority.is_empty() && authority.eq_ignore_ascii_case(host.trim())
+}
+
+fn host_is_loopback(host: &str) -> bool {
+    let host = host.trim();
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((inside, _)) => format!("[{}]", inside.to_ascii_lowercase()),
+            None => return false,
+        }
+    } else {
+        host.split(':').next().unwrap_or("").to_ascii_lowercase()
+    };
+    matches!(name.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+}
+
+fn request_allowed(peer_loopback: bool, host: Option<&str>, origin: Option<&str>) -> bool {
+    if let Some(origin) = origin {
+        let Some(host) = host else {
+            return false;
+        };
+        if !origin_matches_host(origin, host) {
+            return false;
+        }
+    }
+    if peer_loopback
+        && let Some(host) = host
+        && !host_is_loopback(host)
+    {
+        return false;
+    }
+    true
+}
+
+fn token_authorized(addr: SocketAddr, provided: Option<&str>, expected: &str) -> bool {
+    if addr.ip().is_loopback() {
+        return true;
+    }
+    constant_time_eq(provided.unwrap_or("").as_bytes(), expected.as_bytes())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -216,25 +290,93 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 async fn is_authorized(addr: SocketAddr, query: &AuthQuery, state: &AppState) -> bool {
-    if addr.ip().is_loopback() {
+    let expected = state.auth_token.read().await;
+    token_authorized(addr, query.token.as_deref(), expected.as_str())
+}
+
+async fn request_guard(req: Request, next: Next) -> Response {
+    let peer_loopback = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ci| ci.0.ip().is_loopback())
+        .unwrap_or(false);
+    let host = match req.headers().get(header::HOST) {
+        Some(value) => match value.to_str() {
+            Ok(text) => Some(text),
+            Err(_) => return rejected_request(),
+        },
+        None => None,
+    };
+    let origin = match req.headers().get(header::ORIGIN) {
+        Some(value) => match value.to_str() {
+            Ok(text) => Some(text),
+            Err(_) => return rejected_request(),
+        },
+        None => None,
+    };
+    if !request_allowed(peer_loopback, host, origin) {
+        return rejected_request();
+    }
+    next.run(req).await
+}
+
+fn rejected_request() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(CommandResponse::err(
+            "request rejected: invalid origin or host",
+        )),
+    )
+        .into_response()
+}
+
+// shortcut: parses English netsh LocalPort output, upgrade to the Windows Firewall COM API if localized output matters
+#[cfg(target_os = "windows")]
+fn firewall_output_allows_port(output: &str, port: u16) -> bool {
+    output.lines().any(|line| {
+        let Some((key, value)) = line.split_once(':') else {
+            return false;
+        };
+        key.trim().eq_ignore_ascii_case("localport") && local_port_value_allows(value, port)
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn local_port_value_allows(value: &str, port: u16) -> bool {
+    let value = value.trim();
+    if value.eq_ignore_ascii_case("any") {
         return true;
     }
-    let expected = state.auth_token.read().await;
-    let provided = query.token.as_deref().unwrap_or("");
-    constant_time_eq(provided.as_bytes(), expected.as_bytes())
+    value.split(',').any(|part| {
+        let part = part.trim();
+        if let Some((start, end)) = part.split_once('-') {
+            let (Ok(start), Ok(end)) = (start.trim().parse::<u16>(), end.trim().parse::<u16>())
+            else {
+                return false;
+            };
+            start <= port && port <= end
+        } else {
+            part.parse::<u16>() == Ok(port)
+        }
+    })
 }
 
 #[cfg(target_os = "windows")]
 fn check_firewall_status(port: u16) -> (bool, String) {
-    let out = std::process::Command::new("netsh")
+    let out = crate::actions::hidden_command("netsh")
         .args(["advfirewall", "firewall", "show", "rule", "name=RemoteDeck"])
         .output();
     match out {
-        Ok(o) if o.status.success() => (true, "Firewall rule found for RemoteDeck.".into()),
+        Ok(o)
+            if o.status.success()
+                && firewall_output_allows_port(&String::from_utf8_lossy(&o.stdout), port) =>
+        {
+            (true, "Firewall rule found for RemoteDeck.".into())
+        }
         _ => (
             false,
             format!(
-                "No inbound rule named RemoteDeck found. If your phone cannot connect, run in Admin PowerShell: New-NetFirewallRule -DisplayName \"RemoteDeck\" -Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -Profile Private"
+                "No inbound RemoteDeck rule allows TCP port {port}. If your phone cannot connect, run in Admin PowerShell: New-NetFirewallRule -DisplayName \"RemoteDeck\" -Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -Profile Private"
             ),
         ),
     }
@@ -255,6 +397,8 @@ pub fn router(state: AppState) -> Router {
         .route("/discord/callback", get(discord_callback))
         .route("/api/info", get(get_info))
         .route("/api/autostart", get(get_autostart).post(set_autostart_api))
+        .route("/api/devices", get(get_devices))
+        .route("/api/devices/{id}/revoke", post(revoke_device))
         .route("/api/auth/regenerate", post(regenerate_auth))
         .route("/api/network", post(update_network))
         .route("/api/discord", get(get_discord))
@@ -268,6 +412,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/window-icon/{hwnd}", get(get_window_icon))
         .route("/api/layout", get(get_layout).put(put_layout))
         .route("/ws", get(ws_handler))
+        .layer(middleware::from_fn(request_guard))
         .with_state(state)
 }
 
@@ -306,7 +451,7 @@ struct AutostartState {
 
 #[cfg(target_os = "windows")]
 fn is_autostart_enabled() -> bool {
-    std::process::Command::new("reg")
+    crate::actions::hidden_command("reg")
         .args([
             "query",
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -328,7 +473,7 @@ fn apply_autostart(enabled: bool) -> Result<(), String> {
     if enabled {
         let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
         let quoted = format!("\"{}\"", exe.display());
-        let status = std::process::Command::new("reg")
+        let status = crate::actions::hidden_command("reg")
             .args([
                 "add",
                 r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -347,7 +492,7 @@ fn apply_autostart(enabled: bool) -> Result<(), String> {
         }
         Ok(())
     } else {
-        let _ = std::process::Command::new("reg")
+        let _ = crate::actions::hidden_command("reg")
             .args([
                 "delete",
                 r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -570,6 +715,57 @@ async fn update_network(
     )
 }
 
+async fn get_devices(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut devices: Vec<ClientInfo> = state
+        .clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+        .cloned()
+        .collect();
+    devices.sort_by_key(|d| d.id);
+    Json(devices).into_response()
+}
+
+async fn revoke_device(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<u64>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(CommandResponse::err(
+                "device revocation allowed from host PC only",
+            )),
+        );
+    }
+    let removed = state
+        .clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&id);
+    let Some(info) = removed else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(CommandResponse::err("device not connected")),
+        );
+    };
+    state
+        .revoked
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(client_key(&info.ip, &info.label));
+    let _ = state.tx.send(client_revoked_event(id));
+    (StatusCode::OK, Json(CommandResponse::ok()))
+}
+
 async fn regenerate_auth(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     State(state): State<AppState>,
@@ -590,6 +786,11 @@ async fn regenerate_auth(
         );
     }
     *state.auth_token.write().await = next;
+    state
+        .revoked
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     let _ = state.tx.send(r#"{"event":"auth_rotated"}"#.into());
     (StatusCode::OK, Json(CommandResponse::ok()))
 }
@@ -727,6 +928,7 @@ async fn put_layout(
 async fn ws_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Query(query): Query<AuthQuery>,
+    headers: axum::http::HeaderMap,
     ws: WebSocketUpgrade,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
@@ -734,12 +936,56 @@ async fn ws_handler(
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let is_loopback = addr.ip().is_loopback();
-    ws.on_upgrade(move |socket| handle_socket(socket, state, is_loopback))
+    let ip = addr.ip().to_string();
+    let label = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.trim().chars().take(120).collect::<String>())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Unknown device".into());
+    if state
+        .revoked
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(&client_key(&ip, &label))
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(CommandResponse::err("device has been revoked")),
+        )
+            .into_response();
+    }
+    ws.on_upgrade(move |socket| handle_socket(socket, state, is_loopback, ip, label))
         .into_response()
 }
 
-async fn handle_socket(mut socket: WebSocket, state: AppState, is_loopback: bool) {
+async fn handle_socket(
+    mut socket: WebSocket,
+    state: AppState,
+    is_loopback: bool,
+    ip: String,
+    label: String,
+) {
     let mut rx = state.tx.subscribe();
+    let client_id = NEXT_CLIENT_ID.fetch_add(1, Ordering::Relaxed);
+    let connected_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    state
+        .clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(
+            client_id,
+            ClientInfo {
+                id: client_id,
+                ip,
+                label,
+                connected_at,
+            },
+        );
+    let revoke_event = client_revoked_event(client_id);
     loop {
         tokio::select! {
             incoming = socket.recv() => {
@@ -798,24 +1044,67 @@ async fn handle_socket(mut socket: WebSocket, state: AppState, is_loopback: bool
                 }
             }
             event = rx.recv() => {
-                if let Ok(text) = event {
-                    // Audit fix: disconnect existing LAN clients immediately when pairing token rotates.
-                    if !is_loopback && text == r#"{"event":"auth_rotated"}"# {
+                match event {
+                    Ok(text) => {
+                        // Audit fix: disconnect existing LAN clients immediately when pairing token rotates.
+                        if !is_loopback && text == r#"{"event":"auth_rotated"}"# {
+                            let _ = socket.send(Message::Close(None)).await;
+                            break;
+                        }
+                        if text == revoke_event {
+                            let _ = socket.send(Message::Close(None)).await;
+                            break;
+                        }
+                        if socket.send(Message::Text(text.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
                         let _ = socket.send(Message::Close(None)).await;
                         break;
                     }
-                    if socket.send(Message::Text(text.into())).await.is_err() {
-                        break;
-                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
                 }
             }
         }
     }
+    state
+        .clients
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&client_id);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{media::MediaState, windows_list::WindowsState};
+
+    fn test_state() -> AppState {
+        let (tx, _) = broadcast::channel::<String>(8);
+        AppState {
+            layout: Arc::new(RwLock::new(LayoutConfig::default())),
+            layout_path: PathBuf::from("test-layout.json"),
+            auth_token: Arc::new(RwLock::new("secret-token".into())),
+            auth_path: PathBuf::from("test-auth.json"),
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            revoked: Arc::new(Mutex::new(HashSet::new())),
+            discord_path: PathBuf::from("test-discord.json"),
+            network: Arc::new(RwLock::new(NetworkConfig::default())),
+            network_path: PathBuf::from("test-network.json"),
+            bound_port: 8080,
+            editor_url: "http://127.0.0.1:8080/editor".into(),
+            tx,
+            discord: DiscordHandle::test_handle(),
+            media: MediaHandle {
+                state: Arc::new(RwLock::new(MediaState::default())),
+                art: Arc::new(RwLock::new(None)),
+            },
+            windows: WindowsHandle {
+                state: Arc::new(RwLock::new(WindowsState::default())),
+            },
+        }
+    }
 
     #[test]
     fn token_has_expected_length_and_hex() {
@@ -852,5 +1141,132 @@ mod tests {
     fn qr_svg_contains_path() {
         let svg = render_qr_svg("127.0.0.1:8080").expect("qr svg");
         assert!(svg.contains("<path d='M"));
+    }
+
+    #[test]
+    fn client_revoked_event_has_expected_shape() {
+        assert_eq!(
+            client_revoked_event(42),
+            r#"{"event":"client_revoked","id":42}"#
+        );
+    }
+
+    #[test]
+    fn request_guard_rejects_cross_origin_and_rebinding() {
+        assert!(request_allowed(true, Some("127.0.0.1:8080"), None));
+        assert!(request_allowed(true, Some("localhost:8080"), None));
+        assert!(request_allowed(true, Some("[::1]:8080"), None));
+        assert!(request_allowed(
+            true,
+            Some("127.0.0.1:8080"),
+            Some("http://127.0.0.1:8080")
+        ));
+        assert!(!request_allowed(
+            true,
+            Some("127.0.0.1:8080"),
+            Some("https://evil.example")
+        ));
+        assert!(!request_allowed(true, Some("evil.example:8080"), None));
+        assert!(!request_allowed(true, Some("192.168.1.10:8080"), None));
+        assert!(!request_allowed(true, Some("127.0.0.1:8080"), Some("null")));
+        assert!(!request_allowed(true, None, Some("http://127.0.0.1:8080")));
+        assert!(request_allowed(
+            false,
+            Some("192.168.1.10:8080"),
+            Some("http://192.168.1.10:8080")
+        ));
+        assert!(!request_allowed(
+            false,
+            Some("192.168.1.10:8080"),
+            Some("http://192.168.1.10:9000")
+        ));
+    }
+
+    #[test]
+    fn token_guard_requires_token_off_loopback() {
+        let loopback = SocketAddr::from(([127, 0, 0, 1], 8080));
+        let lan = SocketAddr::from(([192, 168, 1, 20], 8080));
+        assert!(token_authorized(loopback, Some("wrong"), "secret"));
+        assert!(token_authorized(lan, Some("secret"), "secret"));
+        assert!(!token_authorized(lan, Some("wrong"), "secret"));
+        assert!(!token_authorized(lan, None, "secret"));
+    }
+
+    #[tokio::test]
+    async fn route_guards_enforce_token_and_loopback() {
+        let state = test_state();
+        let lan = SocketAddr::from(([192, 168, 1, 20], 8080));
+        let loopback = SocketAddr::from(([127, 0, 0, 1], 8080));
+
+        let res = get_layout(
+            ConnectInfo(lan),
+            Query(AuthQuery { token: None }),
+            State(state.clone()),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+        let res = get_layout(
+            ConnectInfo(lan),
+            Query(AuthQuery {
+                token: Some("wrong".into()),
+            }),
+            State(state.clone()),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+        let res = get_layout(
+            ConnectInfo(lan),
+            Query(AuthQuery {
+                token: Some("secret-token".into()),
+            }),
+            State(state.clone()),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        let res = get_media(
+            ConnectInfo(loopback),
+            Query(AuthQuery { token: None }),
+            State(state.clone()),
+        )
+        .await
+        .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+
+        let res = get_devices(ConnectInfo(lan), State(state.clone()))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+        let res = regenerate_auth(ConnectInfo(lan), State(state))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn revoked_device_block_matches_ip_and_label() {
+        let mut set = HashSet::new();
+        assert!(!set.contains(&client_key("192.168.1.5", "Phone")));
+        set.insert(client_key("192.168.1.5", "Phone"));
+        assert!(set.contains(&client_key("192.168.1.5", "Phone")));
+        assert!(!set.contains(&client_key("192.168.1.6", "Phone")));
+        assert!(!set.contains(&client_key("192.168.1.5", "Tablet")));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn firewall_rule_requires_matching_port() {
+        let output = "Rule Name: RemoteDeck\nLocalPort: 9000\n";
+        assert!(firewall_output_allows_port(output, 9000));
+        assert!(!firewall_output_allows_port(output, 8080));
+        assert!(firewall_output_allows_port("LocalPort: Any\n", 8080));
+        assert!(firewall_output_allows_port("LocalPort: 8000-9000\n", 8080));
+        assert!(!firewall_output_allows_port("Rule Name: Other\n", 8080));
     }
 }

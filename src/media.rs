@@ -34,6 +34,8 @@ pub struct MediaState {
     pub synced: bool,
     pub lyrics: Vec<LyricLine>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub lyrics_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
 }
 
@@ -110,7 +112,7 @@ pub fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
         if timestamps.is_empty() {
             continue;
         }
-        let text = rest.trim().to_string();
+        let text = strip_inline_lrc_tags(rest);
         for time_ms in timestamps {
             out.push(LyricLine {
                 time_ms,
@@ -123,23 +125,178 @@ pub fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
     out
 }
 
+fn strip_inline_lrc_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(open_idx) = rest.find('<') {
+        out.push_str(&rest[..open_idx]);
+        let after_open = &rest[open_idx + 1..];
+        let Some(close_idx) = after_open.find('>') else {
+            out.push_str(&rest[open_idx..]);
+            rest = "";
+            break;
+        };
+        let tag = &after_open[..close_idx];
+        if parse_lrc_timestamp(tag).is_none() {
+            out.push('<');
+            out.push_str(tag);
+            out.push('>');
+        }
+        rest = &after_open[close_idx + 1..];
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[allow(dead_code)]
+pub fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if clean.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    for chunk in clean.chunks(4) {
+        if chunk.len() < 2 {
+            return None;
+        }
+        let b0 = val(chunk[0])?;
+        let b1 = val(chunk[1])?;
+        out.push((b0 << 2) | (b1 >> 4));
+        if chunk.len() > 2 && chunk[2] != b'=' {
+            let b2 = val(chunk[2])?;
+            out.push((b1 << 4) | (b2 >> 2));
+            if chunk.len() > 3 && chunk[3] != b'=' {
+                let b3 = val(chunk[3])?;
+                out.push((b2 << 6) | b3);
+            }
+        }
+    }
+    Some(out)
+}
+
+#[allow(dead_code)]
+fn parse_ttml_timestamp(raw: &str) -> Option<u64> {
+    let s = raw.trim().trim_end_matches('s');
+    let parts: Vec<&str> = s.split(':').collect();
+    let (h, m, sec_str) = match parts.as_slice() {
+        [sec] => (0u64, 0u64, *sec),
+        [min, sec] => (0u64, min.parse().ok()?, *sec),
+        [hr, min, sec] => (hr.parse().ok()?, min.parse().ok()?, *sec),
+        _ => return None,
+    };
+    let (sec_i, ms) = if let Some((whole, frac)) = sec_str.split_once('.') {
+        let digits: String = frac.chars().take(3).collect();
+        let v: u64 = if digits.is_empty() {
+            0
+        } else {
+            digits.parse().ok()?
+        };
+        let fms = match digits.len() {
+            1 => v.checked_mul(100)?,
+            2 => v.checked_mul(10)?,
+            _ => v,
+        };
+        (whole.parse::<u64>().ok()?, fms)
+    } else {
+        (sec_str.parse::<u64>().ok()?, 0)
+    };
+    h.checked_mul(3_600_000)?
+        .checked_add(m.checked_mul(60_000)?)?
+        .checked_add(sec_i.checked_mul(1_000)?)?
+        .checked_add(ms)
+}
+
+#[allow(dead_code)]
+pub fn parse_ttml_simple(ttml: &str) -> Vec<LyricLine> {
+    let mut out = Vec::new();
+    let mut rest = ttml;
+    while let Some(p_idx) = rest.find("<p ") {
+        let after_p = &rest[p_idx + 3..];
+        let Some(tag_end) = after_p.find('>') else {
+            break;
+        };
+        let attrs = &after_p[..tag_end];
+        let after_tag = &after_p[tag_end + 1..];
+        let Some(close_idx) = after_tag.find("</p>") else {
+            break;
+        };
+        let body = &after_tag[..close_idx];
+        rest = &after_tag[close_idx + 4..];
+
+        let Some(b_idx) = attrs.find("begin=\"") else {
+            continue;
+        };
+        let b_after = &attrs[b_idx + 7..];
+        let Some(b_end) = b_after.find('"') else {
+            continue;
+        };
+        let Some(time_ms) = parse_ttml_timestamp(&b_after[..b_end]) else {
+            continue;
+        };
+
+        let mut text = String::with_capacity(body.len());
+        let mut in_tag = false;
+        for ch in body.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => text.push(ch),
+                _ => {}
+            }
+        }
+        let cleaned = text
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !cleaned.is_empty() {
+            out.push(LyricLine {
+                time_ms,
+                text: cleaned,
+            });
+        }
+    }
+    out.sort_by_key(|l| l.time_ms);
+    out
+}
+
 fn parse_lrc_timestamp(tag: &str) -> Option<u64> {
     let (min_str, sec_part) = tag.split_once(':')?;
     let mins: u64 = min_str.trim().parse().ok()?;
     let (sec_str, frac_ms) = if let Some((s, frac)) = sec_part.split_once('.') {
-        let frac = frac.trim();
-        let ms = match frac.len() {
-            0 => 0,
-            1 => frac.parse::<u64>().ok()? * 100,
-            2 => frac.parse::<u64>().ok()? * 10,
-            _ => frac[..3].parse::<u64>().ok()?,
+        let digits: String = frac.trim().chars().take(3).collect();
+        let value: u64 = if digits.is_empty() {
+            0
+        } else {
+            digits.parse().ok()?
+        };
+        let ms = match digits.len() {
+            1 => value.checked_mul(100)?,
+            2 => value.checked_mul(10)?,
+            _ => value,
         };
         (s, ms)
     } else {
         (sec_part, 0)
     };
     let secs: u64 = sec_str.trim().parse().ok()?;
-    Some(mins * 60_000 + secs * 1_000 + frac_ms)
+    mins.checked_mul(60_000)?
+        .checked_add(secs.checked_mul(1_000)?)?
+        .checked_add(frac_ms)
 }
 
 fn parse_plain_lyrics(plain: &str) -> Vec<LyricLine> {
@@ -160,10 +317,10 @@ fn fetch_lyrics(
     artist: &str,
     album: &str,
     duration_ms: u64,
-) -> (bool, Vec<LyricLine>, Option<String>) {
+) -> (bool, Vec<LyricLine>, Option<String>, Option<String>) {
     let title = title.trim();
     if title.is_empty() {
-        return (false, Vec::new(), None);
+        return (false, Vec::new(), None, None);
     }
 
     let agent = ureq::AgentBuilder::new()
@@ -184,12 +341,19 @@ fn fetch_lyrics(
 
     if let Ok(resp) = agent
         .get(&get_url)
-        .set("User-Agent", "RemoteDeck/0.3 (local desktop controller)")
+        .set(
+            "User-Agent",
+            concat!(
+                "RemoteDeck/",
+                env!("CARGO_PKG_VERSION"),
+                " (local desktop controller)"
+            ),
+        )
         .call()
         && let Ok(val) = resp.into_json::<Value>()
         && let Some(parsed) = extract_lyrics_from_record(&val)
     {
-        return (parsed.0, parsed.1, None);
+        return (parsed.0, parsed.1, Some("LRCLIB".into()), None);
     }
 
     // Fallback search works well when YouTube Music/ytm-rs titles include extra suffixes.
@@ -201,7 +365,14 @@ fn fetch_lyrics(
     let search_url = format!("https://lrclib.net/api/search?q={}", url_encode(&q));
     match agent
         .get(&search_url)
-        .set("User-Agent", "RemoteDeck/0.3 (local desktop controller)")
+        .set(
+            "User-Agent",
+            concat!(
+                "RemoteDeck/",
+                env!("CARGO_PKG_VERSION"),
+                " (local desktop controller)"
+            ),
+        )
         .call()
     {
         Ok(resp) => match resp.into_json::<Value>() {
@@ -209,25 +380,32 @@ fn fetch_lyrics(
                 // Prefer any record with syncedLyrics first.
                 for item in &items {
                     if let Some((true, lines)) = extract_lyrics_from_record(item) {
-                        return (true, lines, None);
+                        return (true, lines, Some("LRCLIB".into()), None);
                     }
                 }
                 for item in &items {
                     if let Some((false, lines)) = extract_lyrics_from_record(item) {
-                        return (false, lines, None);
+                        return (false, lines, Some("LRCLIB".into()), None);
                     }
                 }
-                (false, Vec::new(), Some("No lyrics found on LRCLIB".into()))
+                (
+                    false,
+                    Vec::new(),
+                    None,
+                    Some("No lyrics found on LRCLIB".into()),
+                )
             }
             _ => (
                 false,
                 Vec::new(),
+                None,
                 Some("Unexpected LRCLIB search response".into()),
             ),
         },
         Err(e) => (
             false,
             Vec::new(),
+            None,
             Some(format!("LRCLIB lookup failed: {e}")),
         ),
     }
@@ -515,20 +693,32 @@ fn run_windows_loop(
                 guard.volume_muted = volume_muted;
                 guard.synced = false;
                 guard.lyrics.clear();
+                guard.lyrics_source = None;
                 guard.last_error = None;
             }
             broadcast_state(state, tx);
 
             if !title.trim().is_empty() {
-                let (synced, lyrics, err) = fetch_lyrics(&title, &artist, &album, duration_ms);
-                // Only apply if track hasn't changed while fetching.
-                if last_track_key == track_key {
-                    let mut guard = state.blocking_write();
+                let state_clone = state.clone();
+                let tx_clone = tx.clone();
+                let fetch_title = title.clone();
+                let fetch_artist = artist.clone();
+                let fetch_album = album.clone();
+                let fetch_key = track_key.clone();
+                thread::spawn(move || {
+                    let (synced, lyrics, source, err) =
+                        fetch_lyrics(&fetch_title, &fetch_artist, &fetch_album, duration_ms);
+                    let mut guard = state_clone.blocking_write();
+                    if format!("{}\0{}", guard.artist, guard.title) != fetch_key {
+                        return;
+                    }
                     guard.synced = synced;
                     guard.lyrics = lyrics;
+                    guard.lyrics_source = source;
                     guard.last_error = err;
-                }
-                broadcast_state(state, tx);
+                    drop(guard);
+                    broadcast_state(&state_clone, &tx_clone);
+                });
             }
             last_snapshot_key = format!(
                 "{playing}|{position_ms}|{duration_ms}|{volume_percent:?}|{volume_muted:?}"
@@ -583,5 +773,40 @@ mod tests {
     #[test]
     fn url_encodes_query_params() {
         assert_eq!(url_encode("Hello World!"), "Hello+World%21");
+    }
+
+    #[test]
+    fn handles_malformed_lrc_timestamps() {
+        assert_eq!(parse_lrc_timestamp("00:12.éé"), None);
+        assert_eq!(
+            parse_lrc_timestamp(&format!("{u64_max}:00", u64_max = u64::MAX)),
+            None
+        );
+        let lines = parse_lrc("[00:12.éé] broken\n[00:12.50] good\n");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].time_ms, 12_500);
+        assert_eq!(lines[0].text, "good");
+    }
+
+    #[test]
+    fn strips_inline_word_lrc_tags() {
+        let lines = parse_lrc("[00:10.00] <00:10.00>Hello <00:10.50>world\n");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].time_ms, 10_000);
+        assert_eq!(lines[0].text, "Hello world");
+    }
+
+    #[test]
+    fn parses_ttml_lines_and_decodes_base64() {
+        let ttml = r#"<div><p begin="00:01:02.500"><span>First</span> line</p><p begin="01:05.20">Second &amp; final</p></div>"#;
+        let lines = parse_ttml_simple(ttml);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].time_ms, 62_500);
+        assert_eq!(lines[0].text, "First line");
+        assert_eq!(lines[1].time_ms, 65_200);
+        assert_eq!(lines[1].text, "Second & final");
+
+        let decoded = decode_base64("WzAwOjEyLjUwXSBIZWxsbw==").unwrap();
+        assert_eq!(String::from_utf8(decoded).unwrap(), "[00:12.50] Hello");
     }
 }

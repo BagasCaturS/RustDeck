@@ -358,7 +358,8 @@
     }
     .modal-backdrop[hidden] { display: none; }
     .modal-card {
-      width: 100%; max-width: 420px; background: var(--surface);
+      width: 100%; max-width: 420px; max-height: calc(100vh - 40px); overflow-y: auto;
+      background: var(--surface);
       border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
       padding: 20px; display: flex; flex-direction: column; gap: 16px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
@@ -384,6 +385,15 @@
       font-size: 0.76rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px;
     }
     .info-meta strong { color: var(--text); font-weight: 600; word-break: break-all; }
+    .device-list { display: flex; flex-direction: column; gap: 6px; max-height: 132px; overflow: auto; }
+    .device-item {
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+      font-size: 0.76rem;
+    }
+    .device-item .meta { flex: 1; min-width: 0; }
+    .device-item .ip { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .device-item .sub { color: var(--muted); font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -413,6 +423,11 @@
       <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a3 3 0 0 1-6 0"/><path d="M5 10v2a3 3 0 0 0 6 0"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
       <symbol id="i-mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.8"/><path d="M5 10v2a3 3 0 0 0 6 0"/><path d="M12 19v4"/><line x1="8" y1="23" x2="16" y2="23"/></symbol>
       <symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a3 3 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"/><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.5 11.5 3.5 3.5 0 0 0 7 18z"/></symbol>
+      <symbol id="i-rain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.5 7.5 3.5 3.5 0 0 0 7 14z"/><line x1="8" y1="17" x2="7" y2="20"/><line x1="12" y1="17" x2="11" y2="20"/><line x1="16" y1="17" x2="15" y2="20"/></symbol>
+      <symbol id="i-snow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.5 7.5 3.5 3.5 0 0 0 7 14z"/><circle cx="8" cy="18" r="1"/><circle cx="12" cy="20" r="1"/><circle cx="16" cy="18" r="1"/></symbol>
+      <symbol id="i-storm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14h10a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.5 7.5 3.5 3.5 0 0 0 7 14z"/><polyline points="13 14 10 19 13 19 11 23"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
       <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></symbol>
@@ -427,7 +442,6 @@
       <symbol id="i-grip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="14" y1="20" x2="20" y2="14"/><line x1="8" y1="20" x2="20" y2="8"/></symbol>
       <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h.01"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></symbol>
-      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     </defs>
   </svg>
 
@@ -568,6 +582,14 @@
         <input id="info-autostart-chk" type="checkbox" style="width:16px;height:16px;flex:0 0 16px">
         <span>Start RemoteDeck with Windows</span>
       </label>
+      <div class="modal-head" style="padding-top:12px;border-top:1px solid var(--border)">
+        <div>
+          <h2 class="section-title" style="margin:0">Connected Devices</h2>
+          <p id="devices-sub" class="modal-sub">Active remote clients</p>
+        </div>
+        <button id="devices-refresh-btn" class="btn sm" type="button">Refresh</button>
+      </div>
+      <div id="devices-list" class="device-list"></div>
       <div class="copy-row" style="justify-content:flex-end">
         <button id="connect-regen-btn" class="btn sm danger" type="button">Regenerate Token</button>
       </div>
@@ -598,7 +620,7 @@
     const ICONS = [
       "home","gamepad","music","terminal","sliders","monitor","video","chat","star",
       "play","prev","next","mute","voldown","volup","clock","timer","lock","key","link",
-      "mic","mic-off","headphones"
+      "mic","mic-off","headphones","sun","cloud","rain","snow","storm"
     ];
     const EXTRA_ICONS = ["deck","plus","up","down","left","right","trash","copy","list","save","undo","external","grip"];
     const MEDIA_ACTIONS = [
@@ -612,16 +634,18 @@
     const HOTKEY_PRESETS = ["win+d", "alt+tab", "ctrl+shift+m", "ctrl+shift+d", "win+shift+s", "ctrl+shift+esc"];
     const KINDS = [
       { value: "media_player", label: "Media Player Card", hint: "Format payload as Title|Artist (example: Neon Harbor|Glass Coast)." },
-      { value: "volume_slider", label: "Volume Bar", hint: "Interactive bar that sends volume_up/down steps and mute on icon tap." },
+      { value: "volume_slider", label: "Volume Bar", hint: "Interactive bar that sets exact master volume percent and toggles mute on icon tap." },
       { value: "lyrics", label: "Lyrics Card", hint: "Optional lines separated by | or newline. Tap on remote to advance line." },
       { value: "media", label: "Media / Volume Key", hint: "Single playback or volume button." },
       { value: "hotkey", label: "Hotkey Macro", hint: "Sends a keyboard shortcut like ctrl+shift+m or win+d." },
       { value: "open_url", label: "Open URL", hint: "Opens a link in your PC browser (http:// or https://)." },
       { value: "clock", label: "Clock", hint: "Resize width to 2+ for large horizontal clock layout." },
       { value: "timer", label: "Focus Timer", hint: "Countdown timer in minutes. Double-tap resets it." },
+      { value: "stopwatch", label: "Stopwatch", hint: "Tap to start or pause; double-tap to reset to zero." },
+      { value: "weather", label: "Weather", hint: "City name (e.g. Jakarta). Live data from Open-Meteo; needs internet on the phone." },
       { value: "launch_app", label: "Launch Application", hint: "Exe name (notepad.exe, calc.exe), full path (C:\\...\\app.exe), .lnk shortcut, or URI (spotify:, ms-settings:)." },
       { value: "window_switcher", label: "Open Windows Switcher", hint: "Displays open desktop windows so you can tap to switch apps remotely." },
-      { value: "power_lock", label: "Lock PC (Hold)", hint: "Hold 1.2s on the remote device to lock Windows." },
+      { value: "power_lock", label: "Power Action (Confirm)", hint: "Action: lock, sleep, restart, shutdown, sign_out, or monitor_off. Shows a confirmation modal on remote." },
       { value: "discord", label: "Discord Hub (RPC)", hint: "Requires official Discord Desktop RPC." },
     ];
     const PRESET_CATEGORIES = [
@@ -629,15 +653,19 @@
       { id: "apps", label: "Apps" },
       { id: "media", label: "Media" },
       { id: "discord", label: "Discord" },
+      { id: "meeting", label: "Meeting" },
+      { id: "coding", label: "Coding" },
+      { id: "browser", label: "Browser" },
       { id: "system", label: "System" },
       { id: "editing", label: "Editing" },
       { id: "time", label: "Time" },
+      { id: "weather", label: "Weather" },
       { id: "links", label: "Links" },
       { id: "stream", label: "Stream" },
     ];
     const QUICK_TEMPLATES = [
       // Apps & Window Switcher
-      { cat: "apps", label: "Open Windows", sub: "3×3 live switcher", icon: "monitor", kind: "window_switcher", payload: "", defaultLabel: "Open Windows", col_span: 3, row_span: 3, span2: true },
+      { cat: "apps", label: "Open Windows", sub: "columns editable", icon: "monitor", kind: "window_switcher", payload: "", defaultLabel: "Open Windows", col_span: 3, row_span: 3, span2: true },
       { cat: "apps", label: "Launch App", sub: "custom exe / uri", icon: "external", kind: "launch_app", payload: "notepad.exe", defaultLabel: "Launch App", col_span: 1, row_span: 1 },
       { cat: "apps", label: "Explorer", sub: "explorer.exe", icon: "home", kind: "launch_app", payload: "explorer.exe", defaultLabel: "Explorer", col_span: 1, row_span: 1 },
       { cat: "apps", label: "Terminal", sub: "wt.exe", icon: "terminal", kind: "launch_app", payload: "wt.exe", defaultLabel: "Terminal", col_span: 1, row_span: 1 },
@@ -647,6 +675,9 @@
       { cat: "apps", label: "Spotify App", sub: "spotify:", icon: "music", kind: "launch_app", payload: "spotify:", defaultLabel: "Spotify", col_span: 1, row_span: 1 },
       { cat: "apps", label: "Discord App", sub: "discord:", icon: "chat", kind: "launch_app", payload: "discord:", defaultLabel: "Discord", col_span: 1, row_span: 1 },
       { cat: "apps", label: "Win Settings", sub: "ms-settings:", icon: "sliders", kind: "launch_app", payload: "ms-settings:", defaultLabel: "Settings", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Snipping Tool", sub: "snippingtool.exe", icon: "video", kind: "launch_app", payload: "snippingtool.exe", defaultLabel: "Snip", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Paint", sub: "mspaint.exe", icon: "star", kind: "launch_app", payload: "mspaint.exe", defaultLabel: "Paint", col_span: 1, row_span: 1 },
+      { cat: "apps", label: "Task Manager App", sub: "taskmgr.exe", icon: "terminal", kind: "launch_app", payload: "taskmgr.exe", defaultLabel: "Task Mgr", col_span: 1, row_span: 1 },
       // Media & Audio (9)
       { cat: "media", label: "Now Playing", sub: "2×3 live card", icon: "music", kind: "media_player", payload: "Now Playing|Waiting for media", defaultLabel: "Now Playing", col_span: 2, row_span: 3, span2: true },
       { cat: "media", label: "Lyrics Card", sub: "3×2 synced", icon: "chat", kind: "lyrics", payload: "", defaultLabel: "Lyrics", col_span: 3, row_span: 2 },
@@ -673,7 +704,16 @@
       { cat: "system", label: "File Explorer", sub: "win+e", icon: "home", kind: "hotkey", payload: "win+e", defaultLabel: "Files", col_span: 1, row_span: 1 },
       { cat: "system", label: "Clipboard", sub: "win+v", icon: "copy", kind: "hotkey", payload: "win+v", defaultLabel: "Clipboard", col_span: 1, row_span: 1 },
       { cat: "system", label: "Settings", sub: "win+i", icon: "sliders", kind: "hotkey", payload: "win+i", defaultLabel: "Settings", col_span: 1, row_span: 1 },
-      { cat: "system", label: "Lock PC", sub: "hold 1.2s", icon: "lock", kind: "power_lock", payload: "", defaultLabel: "Lock PC", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Lock PC", sub: "confirm modal", icon: "lock", kind: "power_lock", payload: "lock", defaultLabel: "Lock PC", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Sleep PC", sub: "confirm modal", icon: "clock", kind: "power_lock", payload: "sleep", defaultLabel: "Sleep", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Restart PC", sub: "confirm modal", icon: "undo", kind: "power_lock", payload: "restart", defaultLabel: "Restart", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Power Off", sub: "confirm modal", icon: "lock", kind: "power_lock", payload: "shutdown", defaultLabel: "Power Off", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Run Dialog", sub: "win+r", icon: "terminal", kind: "hotkey", payload: "win+r", defaultLabel: "Run", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Snap Left", sub: "win+left", icon: "left", kind: "hotkey", payload: "win+left", defaultLabel: "Left", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Snap Right", sub: "win+right", icon: "right", kind: "hotkey", payload: "win+right", defaultLabel: "Right", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Maximize Window", sub: "win+up", icon: "up", kind: "hotkey", payload: "win+up", defaultLabel: "Max", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Desk Next", sub: "win+ctrl+right", icon: "right", kind: "hotkey", payload: "win+ctrl+right", defaultLabel: "Desk Next", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Desk Previous", sub: "win+ctrl+left", icon: "left", kind: "hotkey", payload: "win+ctrl+left", defaultLabel: "Desk Prev", col_span: 1, row_span: 1 },
 
       // Editing & Productivity (8)
       { cat: "editing", label: "Undo", sub: "ctrl+z", icon: "undo", kind: "hotkey", payload: "ctrl+z", defaultLabel: "Undo", col_span: 1, row_span: 1 },
@@ -684,13 +724,20 @@
       { cat: "editing", label: "Save", sub: "ctrl+s", icon: "save", kind: "hotkey", payload: "ctrl+s", defaultLabel: "Save", col_span: 1, row_span: 1 },
       { cat: "editing", label: "New Tab", sub: "ctrl+t", icon: "plus", kind: "hotkey", payload: "ctrl+t", defaultLabel: "New Tab", col_span: 1, row_span: 1 },
       { cat: "editing", label: "Close Tab", sub: "ctrl+w", icon: "trash", kind: "hotkey", payload: "ctrl+w", defaultLabel: "Close Tab", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "New Window", sub: "ctrl+n", icon: "plus", kind: "hotkey", payload: "ctrl+n", defaultLabel: "New Window", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Select All", sub: "ctrl+a", icon: "list", kind: "hotkey", payload: "ctrl+a", defaultLabel: "Select All", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Cut", sub: "ctrl+x", icon: "trash", kind: "hotkey", payload: "ctrl+x", defaultLabel: "Cut", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Replace", sub: "ctrl+h", icon: "key", kind: "hotkey", payload: "ctrl+h", defaultLabel: "Replace", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Next Tab", sub: "ctrl+tab", icon: "right", kind: "hotkey", payload: "ctrl+tab", defaultLabel: "Next Tab", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Previous Tab", sub: "ctrl+shift+tab", icon: "left", kind: "hotkey", payload: "ctrl+shift+tab", defaultLabel: "Prev Tab", col_span: 1, row_span: 1 },
 
-      // Time & Focus (5)
-      { cat: "time", label: "Clock Wide", sub: "2×1 large", icon: "clock", kind: "clock", payload: "", defaultLabel: "Clock", col_span: 2, row_span: 1 },
-      { cat: "time", label: "Clock Tile", sub: "1×1 compact", icon: "clock", kind: "clock", payload: "", defaultLabel: "Clock", col_span: 1, row_span: 1 },
-      { cat: "time", label: "Focus 25m", sub: "pomodoro", icon: "timer", kind: "timer", payload: "25", defaultLabel: "Focus 25m", col_span: 1, row_span: 1 },
-      { cat: "time", label: "Break 5m", sub: "short break", icon: "timer", kind: "timer", payload: "5", defaultLabel: "Break 5m", col_span: 1, row_span: 1 },
-      { cat: "time", label: "Sprint 50m", sub: "deep work", icon: "timer", kind: "timer", payload: "50", defaultLabel: "Sprint 50m", col_span: 1, row_span: 1 },
+      // Time & Focus
+      { cat: "time", label: "Clock", sub: "resizable clock", icon: "clock", kind: "clock", payload: "", defaultLabel: "Clock", col_span: 2, row_span: 1 },
+      { cat: "time", label: "Timer", sub: "editable minutes", icon: "timer", kind: "timer", payload: "25", defaultLabel: "Timer", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Stopwatch", sub: "tap start / pause", icon: "timer", kind: "stopwatch", payload: "", defaultLabel: "Stopwatch", col_span: 1, row_span: 1 },
+
+      // Weather (edit City in Inspector)
+      { cat: "weather", label: "Weather", sub: "editable city", icon: "sun", kind: "weather", payload: "Jakarta", defaultLabel: "Weather", col_span: 2, row_span: 2, span2: true },
 
       // Quick Links (5)
       { cat: "links", label: "YT Music", sub: "music.youtube", icon: "music", kind: "open_url", payload: "https://music.youtube.com", defaultLabel: "YT Music", col_span: 1, row_span: 1 },
@@ -698,11 +745,72 @@
       { cat: "links", label: "YouTube", sub: "youtube.com", icon: "video", kind: "open_url", payload: "https://youtube.com", defaultLabel: "YouTube", col_span: 1, row_span: 1 },
       { cat: "links", label: "GitHub", sub: "github.com", icon: "link", kind: "open_url", payload: "https://github.com", defaultLabel: "GitHub", col_span: 1, row_span: 1 },
       { cat: "links", label: "Gmail", sub: "mail.google", icon: "star", kind: "open_url", payload: "https://mail.google.com", defaultLabel: "Gmail", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Google", sub: "search", icon: "link", kind: "open_url", payload: "https://www.google.com", defaultLabel: "Google", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Google Drive", sub: "drive.google", icon: "list", kind: "open_url", payload: "https://drive.google.com", defaultLabel: "Drive", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Google Maps", sub: "maps.google", icon: "home", kind: "open_url", payload: "https://maps.google.com", defaultLabel: "Maps", col_span: 1, row_span: 1 },
+      { cat: "links", label: "WhatsApp Web", sub: "web.whatsapp", icon: "chat", kind: "open_url", payload: "https://web.whatsapp.com", defaultLabel: "WhatsApp", col_span: 1, row_span: 1 },
+      { cat: "links", label: "X", sub: "x.com", icon: "star", kind: "open_url", payload: "https://x.com", defaultLabel: "X", col_span: 1, row_span: 1 },
+      { cat: "links", label: "Notion", sub: "notion.so", icon: "list", kind: "open_url", payload: "https://www.notion.so", defaultLabel: "Notion", col_span: 1, row_span: 1 },
+      { cat: "links", label: "ChatGPT", sub: "chatgpt.com", icon: "chat", kind: "open_url", payload: "https://chatgpt.com", defaultLabel: "ChatGPT", col_span: 1, row_span: 1 },
 
-      // Streaming & Capture (3)
+      // Streaming & Capture
       { cat: "stream", label: "OBS Record", sub: "ctrl+shift+r", icon: "video", kind: "hotkey", payload: "ctrl+shift+r", defaultLabel: "Record", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "OBS Stream", sub: "ctrl+shift+s", icon: "external", kind: "hotkey", payload: "ctrl+shift+s", defaultLabel: "Stream", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "OBS Pause", sub: "ctrl+shift+p", icon: "play", kind: "hotkey", payload: "ctrl+shift+p", defaultLabel: "Pause Rec", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "Replay Buffer", sub: "f8", icon: "save", kind: "hotkey", payload: "f8", defaultLabel: "Replay", col_span: 1, row_span: 1 },
+      { cat: "stream", label: "Toggle Cam", sub: "f7", icon: "video", kind: "hotkey", payload: "f7", defaultLabel: "Camera", col_span: 1, row_span: 1 },
       { cat: "stream", label: "OBS Mute", sub: "f10", icon: "mute", kind: "hotkey", payload: "f10", defaultLabel: "OBS Mute", col_span: 1, row_span: 1 },
       { cat: "stream", label: "Fullscreen", sub: "f11", icon: "monitor", kind: "hotkey", payload: "f11", defaultLabel: "Fullscreen", col_span: 1, row_span: 1 },
+
+      // Meeting & Calls
+      { cat: "meeting", label: "Meet Mute", sub: "ctrl+d", icon: "mic-off", kind: "hotkey", payload: "ctrl+d", defaultLabel: "Meet Mic", col_span: 1, row_span: 1 },
+      { cat: "meeting", label: "Meet Camera", sub: "ctrl+e", icon: "video", kind: "hotkey", payload: "ctrl+e", defaultLabel: "Meet Cam", col_span: 1, row_span: 1 },
+      { cat: "meeting", label: "Zoom Mute", sub: "alt+a", icon: "mic", kind: "hotkey", payload: "alt+a", defaultLabel: "Zoom Mic", col_span: 1, row_span: 1 },
+      { cat: "meeting", label: "Zoom Video", sub: "alt+v", icon: "video", kind: "hotkey", payload: "alt+v", defaultLabel: "Zoom Cam", col_span: 1, row_span: 1 },
+      { cat: "meeting", label: "Raise Hand", sub: "alt+y", icon: "up", kind: "hotkey", payload: "alt+y", defaultLabel: "Hand", col_span: 1, row_span: 1 },
+      { cat: "meeting", label: "Share Screen", sub: "alt+s", icon: "monitor", kind: "hotkey", payload: "alt+s", defaultLabel: "Share", col_span: 1, row_span: 1 },
+
+      // Coding & Dev
+      { cat: "coding", label: "Command Palette", sub: "ctrl+shift+p", icon: "terminal", kind: "hotkey", payload: "ctrl+shift+p", defaultLabel: "Palette", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Quick Open", sub: "ctrl+p", icon: "list", kind: "hotkey", payload: "ctrl+p", defaultLabel: "Quick Open", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Toggle Terminal", sub: "ctrl+j", icon: "terminal", kind: "hotkey", payload: "ctrl+j", defaultLabel: "Term", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Format Doc", sub: "shift+alt+f", icon: "sliders", kind: "hotkey", payload: "shift+alt+f", defaultLabel: "Format", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Build / Run", sub: "ctrl+shift+b", icon: "play", kind: "hotkey", payload: "ctrl+shift+b", defaultLabel: "Build", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Go to Symbol", sub: "ctrl+shift+o", icon: "key", kind: "hotkey", payload: "ctrl+shift+o", defaultLabel: "Symbol", col_span: 1, row_span: 1 },
+      { cat: "coding", label: "Toggle Sidebar", sub: "ctrl+b", icon: "left", kind: "hotkey", payload: "ctrl+b", defaultLabel: "Sidebar", col_span: 1, row_span: 1 },
+
+      // Browser Navigation
+      { cat: "browser", label: "Reopen Tab", sub: "ctrl+shift+t", icon: "undo", kind: "hotkey", payload: "ctrl+shift+t", defaultLabel: "Reopen", col_span: 1, row_span: 1 },
+      { cat: "browser", label: "Hard Refresh", sub: "ctrl+shift+r", icon: "next", kind: "hotkey", payload: "ctrl+shift+r", defaultLabel: "Hard Ref", col_span: 1, row_span: 1 },
+      { cat: "browser", label: "Browser Back", sub: "alt+left", icon: "left", kind: "hotkey", payload: "alt+left", defaultLabel: "Back", col_span: 1, row_span: 1 },
+      { cat: "browser", label: "Browser Fwd", sub: "alt+right", icon: "right", kind: "hotkey", payload: "alt+right", defaultLabel: "Forward", col_span: 1, row_span: 1 },
+      { cat: "browser", label: "Zoom Reset", sub: "ctrl+0", icon: "monitor", kind: "hotkey", payload: "ctrl+0", defaultLabel: "100%", col_span: 1, row_span: 1 },
+      { cat: "browser", label: "Incognito", sub: "ctrl+shift+n", icon: "lock", kind: "hotkey", payload: "ctrl+shift+n", defaultLabel: "Private", col_span: 1, row_span: 1 },
+
+      // Extra Time Presets
+      { cat: "time", label: "Break 5m", sub: "5 min timer", icon: "timer", kind: "timer", payload: "5", defaultLabel: "Break 5m", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Break 15m", sub: "15 min timer", icon: "timer", kind: "timer", payload: "15", defaultLabel: "Break 15m", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Deep Work", sub: "50 min timer", icon: "clock", kind: "timer", payload: "50", defaultLabel: "Deep 50m", col_span: 1, row_span: 1 },
+      { cat: "time", label: "Quick 3m", sub: "3 min timer", icon: "timer", kind: "timer", payload: "3", defaultLabel: "Timer 3m", col_span: 1, row_span: 1 },
+
+      // Extra Weather Cities
+      { cat: "weather", label: "Bandung", sub: "live forecast", icon: "cloud", kind: "weather", payload: "Bandung", defaultLabel: "Bandung", col_span: 2, row_span: 2, span2: true },
+      { cat: "weather", label: "Surabaya", sub: "live forecast", icon: "sun", kind: "weather", payload: "Surabaya", defaultLabel: "Surabaya", col_span: 2, row_span: 2, span2: true },
+      { cat: "weather", label: "Yogyakarta", sub: "live forecast", icon: "sun", kind: "weather", payload: "Yogyakarta", defaultLabel: "Yogya", col_span: 2, row_span: 2, span2: true },
+      { cat: "weather", label: "Denpasar", sub: "live forecast", icon: "sun", kind: "weather", payload: "Denpasar", defaultLabel: "Bali", col_span: 2, row_span: 2, span2: true },
+      { cat: "weather", label: "Singapore", sub: "live forecast", icon: "rain", kind: "weather", payload: "Singapore", defaultLabel: "Singapore", col_span: 2, row_span: 2, span2: true },
+      { cat: "weather", label: "Tokyo", sub: "live forecast", icon: "cloud", kind: "weather", payload: "Tokyo", defaultLabel: "Tokyo", col_span: 2, row_span: 2, span2: true },
+
+      // Extra Editing / Media Timeline
+      { cat: "editing", label: "Preview Play", sub: "space", icon: "play", kind: "hotkey", payload: "space", defaultLabel: "Space", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Add Marker", sub: "m", icon: "star", kind: "hotkey", payload: "m", defaultLabel: "Marker", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Export Media", sub: "ctrl+m", icon: "save", kind: "hotkey", payload: "ctrl+m", defaultLabel: "Export", col_span: 1, row_span: 1 },
+      { cat: "editing", label: "Refresh", sub: "f5", icon: "next", kind: "hotkey", payload: "f5", defaultLabel: "Refresh", col_span: 1, row_span: 1 },
+
+      // Extra Windows Settings URIs
+      { cat: "system", label: "Win Sound", sub: "ms-settings:sound", icon: "volup", kind: "launch_app", payload: "ms-settings:sound", defaultLabel: "Sound", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Win Display", sub: "ms-settings:display", icon: "monitor", kind: "launch_app", payload: "ms-settings:display", defaultLabel: "Display", col_span: 1, row_span: 1 },
+      { cat: "system", label: "Bluetooth", sub: "ms-settings:bluetooth", icon: "sliders", kind: "launch_app", payload: "ms-settings:bluetooth", defaultLabel: "Bluetooth", col_span: 1, row_span: 1 },
     ];
 
     let layout = { pages: [] };
@@ -1171,7 +1279,18 @@
       nameField.textContent = "Page Name";
       const nameInput = document.createElement("input");
       nameInput.value = p.name;
-      nameInput.oninput = () => { p.name = nameInput.value; canvasTitleEl.textContent = p.name || "Untitled"; markDirty(); renderPages(); };
+      let nameHistoryPushed = false;
+      nameInput.oninput = () => {
+        if (!nameHistoryPushed) {
+          pushHistory();
+          nameHistoryPushed = true;
+        }
+        p.name = nameInput.value;
+        canvasTitleEl.textContent = p.name || "Untitled";
+        markDirty(true);
+        renderPages();
+      };
+      nameInput.onblur = () => { nameHistoryPushed = false; };
       nameField.appendChild(nameInput);
 
       const iconField = document.createElement("label");
@@ -1210,8 +1329,13 @@
       if (w.kind === "hotkey") return w.payload || "hotkey";
       if (w.kind === "open_url") { try { return new URL(w.payload).hostname; } catch { return w.payload || "URL"; } }
       if (w.kind === "timer") return `${w.payload || "25"}m timer`;
+      if (w.kind === "stopwatch") return "Stopwatch";
+      if (w.kind === "weather") return `Weather · ${w.payload || "Jakarta"}`;
       if (w.kind === "clock") return (w.col_span >= 2 ? "Wide clock" : "Clock");
-      if (w.kind === "power_lock") return "Hold 1.2s";
+      if (w.kind === "power_lock") {
+        const act = (w.payload || "lock").trim().toLowerCase() || "lock";
+        return `${act} (confirm)`;
+      }
       if (w.kind === "discord") return "RPC card";
       return w.kind;
     }
@@ -1234,6 +1358,7 @@
         const colWidth = gridRect.width / Math.max(1, page.columns);
         const rowHeight = 96;
         const sizeBadge = tile.querySelector(".tile-size");
+        let historyPushed = false;
 
         handle.setPointerCapture(e.pointerId);
 
@@ -1243,12 +1368,16 @@
           const nextC = Math.max(1, Math.min(page.columns, startCols + dCols));
           const nextR = Math.max(1, Math.min(6, startRows + dRows));
           if (nextC !== w.col_span || nextR !== w.row_span) {
+            if (!historyPushed) {
+              pushHistory();
+              historyPushed = true;
+            }
             w.col_span = nextC;
             w.row_span = nextR;
             tile.style.gridColumn = `span ${nextC}`;
             tile.style.gridRow = `span ${nextR}`;
             if (sizeBadge) sizeBadge.textContent = `${nextC}×${nextR}`;
-            markDirty();
+            markDirty(true);
           }
         };
 
@@ -1447,7 +1576,17 @@
       const labelField = document.createElement("label");
       labelField.className = "field"; labelField.textContent = "Button Label";
       const labelInput = document.createElement("input"); labelInput.value = w.label;
-      labelInput.oninput = () => { w.label = labelInput.value; markDirty(); renderCanvas(); };
+      let labelHistoryPushed = false;
+      labelInput.oninput = () => {
+        if (!labelHistoryPushed) {
+          pushHistory();
+          labelHistoryPushed = true;
+        }
+        w.label = labelInput.value;
+        markDirty(true);
+        renderCanvas();
+      };
+      labelInput.onblur = () => { labelHistoryPushed = false; };
       labelField.appendChild(labelInput);
 
       // Resize controls (Width x Height)
@@ -1492,6 +1631,8 @@
         else if (w.kind === "launch_app") w.payload = "notepad.exe";
         else if (w.kind === "window_switcher") { w.payload = ""; w.col_span = Math.min(p.columns, 3); w.row_span = 3; }
         else if (w.kind === "timer") w.payload = "25";
+        else if (w.kind === "stopwatch") w.payload = "";
+        else if (w.kind === "weather") { w.payload = "Jakarta"; w.col_span = Math.min(p.columns, 2); w.row_span = 2; }
         else w.payload = "";
         markDirty(); renderCanvas(); renderInspector();
       };
@@ -1505,7 +1646,7 @@
             ? "URL"
             : (w.kind === "launch_app"
                 ? "App Path / URI"
-                : (w.kind === "window_switcher" ? "Grid Columns" : "Payload")));
+                : (w.kind === "window_switcher" ? "Grid Columns" : (w.kind === "weather" ? "City" : "Payload"))));
       if (w.kind === "media") {
         const sel = document.createElement("select");
         for (const m of MEDIA_ACTIONS) {
@@ -1537,9 +1678,21 @@
       } else {
         const inp = document.createElement("input");
         inp.value = w.payload || "";
+        let payloadHistoryPushed = false;
         if (w.kind === "launch_app") inp.placeholder = "notepad.exe, spotify:, or C:\\path\\app.exe";
-        inp.disabled = w.kind === "clock" || w.kind === "power_lock" || w.kind === "discord" || w.kind === "volume_slider";
-        inp.oninput = () => { w.payload = inp.value; markDirty(); renderCanvas(); };
+        if (w.kind === "weather") inp.placeholder = "City name (e.g. Jakarta)";
+        if (w.kind === "power_lock") inp.placeholder = "lock, sleep, restart, shutdown, sign_out, monitor_off";
+        inp.disabled = w.kind === "clock" || w.kind === "stopwatch" || w.kind === "discord" || w.kind === "volume_slider";
+        inp.oninput = () => {
+          if (!payloadHistoryPushed) {
+            pushHistory();
+            payloadHistoryPushed = true;
+          }
+          w.payload = inp.value;
+          markDirty(true);
+          renderCanvas();
+        };
+        inp.onblur = () => { payloadHistoryPushed = false; };
         payloadField.appendChild(inp);
       }
 
@@ -1549,6 +1702,93 @@
 
       inspectorEl.append(labelField, spanRow, kindField, payloadField);
 
+      if (w.kind === "weather") {
+        const LOCAL_CITIES = [
+          "Jakarta", "Bandung", "Surabaya", "Yogyakarta", "Semarang", "Medan", "Makassar",
+          "Denpasar", "Bekasi", "Depok", "Tangerang", "Bogor", "Malang", "Solo", "Palembang",
+          "Balikpapan", "Singapore", "Kuala Lumpur", "Tokyo", "Seoul", "Bangkok", "London",
+          "New York", "Sydney"
+        ];
+        const suggestWrap = document.createElement("div");
+        suggestWrap.className = "preset-chips";
+        let wxTimer = null;
+        let wxAbort = null;
+
+        const pickCity = (cityName) => {
+          pushHistory();
+          w.payload = cityName;
+          const inpEl = payloadField.querySelector("input");
+          if (inpEl) inpEl.value = cityName;
+          markDirty(true);
+          renderCanvas();
+          suggestWrap.replaceChildren();
+        };
+
+        const renderSuggestions = (items) => {
+          suggestWrap.replaceChildren();
+          const seen = new Set();
+          for (const item of items) {
+            const label = item.label || item.name;
+            const key = String(label).toLowerCase();
+            if (!label || seen.has(key)) continue;
+            seen.add(key);
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "chip" + ((w.payload || "").trim().toLowerCase() === item.name.toLowerCase() ? " active" : "");
+            chip.textContent = label;
+            chip.title = `Use "${item.name}"`;
+            chip.onclick = () => pickCity(item.name);
+            suggestWrap.appendChild(chip);
+          }
+        };
+
+        const showLocalMatches = (query) => {
+          const q = (query || "").trim().toLowerCase();
+          const local = LOCAL_CITIES
+            .filter((c) => !q || c.toLowerCase().includes(q))
+            .slice(0, 6)
+            .map((name) => ({ name, label: name }));
+          renderSuggestions(local);
+        };
+
+        const fetchCityMatches = (query) => {
+          if (wxTimer) clearTimeout(wxTimer);
+          if (wxAbort) { wxAbort.abort(); wxAbort = null; }
+          const q = (query || "").trim();
+          showLocalMatches(q);
+          if (q.length < 2) return;
+          wxTimer = setTimeout(async () => {
+            wxAbort = new AbortController();
+            try {
+              const res = await fetch(
+                `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`,
+                { signal: wxAbort.signal, referrerPolicy: "no-referrer" }
+              );
+              if (!res.ok) return;
+              const data = await res.json();
+              const results = Array.isArray(data.results) ? data.results : [];
+              const merged = results.map((r) => ({
+                name: r.name,
+                label: [r.name, r.admin1, r.country_code].filter(Boolean).join(", "),
+              }));
+              if (merged.length) renderSuggestions(merged);
+            } catch {
+              // Ignore aborted/offline lookups; local matches stay visible.
+            }
+          }, 200);
+        };
+
+        const wxInput = payloadField.querySelector("input");
+        if (wxInput) {
+          wxInput.autocomplete = "off";
+          wxInput.addEventListener("input", () => fetchCityMatches(wxInput.value));
+          wxInput.addEventListener("focus", () => {
+            if (!suggestWrap.childElementCount) fetchCityMatches(wxInput.value);
+          });
+        }
+        showLocalMatches(w.payload || "");
+        inspectorEl.appendChild(suggestWrap);
+      }
       if (w.kind === "hotkey") {
         const presetWrap = document.createElement("div");
         presetWrap.className = "preset-chips";
@@ -1728,6 +1968,59 @@
     const infoPortInputEl = document.getElementById("info-port-input");
     const infoNetMsgEl = document.getElementById("info-net-msg");
     const infoAutostartChk = document.getElementById("info-autostart-chk");
+    const devicesListEl = document.getElementById("devices-list");
+    const devicesSubEl = document.getElementById("devices-sub");
+    const devicesRefreshBtn = document.getElementById("devices-refresh-btn");
+    async function refreshDevices() {
+      if (!devicesListEl) return;
+      devicesListEl.textContent = "Loading...";
+      try {
+        const res = await fetch("/api/devices", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const devices = await res.json();
+        devicesListEl.innerHTML = "";
+        if (devicesSubEl) {
+          devicesSubEl.textContent = devices.length ? devices.length + " active" : "No devices connected";
+        }
+        if (!devices.length) {
+          devicesListEl.textContent = "No devices connected";
+          return;
+        }
+        for (const d of devices) {
+          const row = document.createElement("div");
+          row.className = "device-item";
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const ip = document.createElement("div");
+          ip.className = "ip";
+          ip.textContent = d.ip || "unknown";
+          const sub = document.createElement("div");
+          sub.className = "sub";
+          sub.textContent = (d.label || "Device") + " - since " + new Date(d.connected_at * 1000).toLocaleTimeString();
+          meta.append(ip, sub);
+          const btn = document.createElement("button");
+          btn.className = "btn sm danger";
+          btn.type = "button";
+          btn.textContent = "Revoke";
+          btn.onclick = async () => {
+            btn.disabled = true;
+            try {
+              const r = await fetch("/api/devices/" + d.id + "/revoke", { method: "POST" });
+              if (r.ok) await refreshDevices();
+              else btn.disabled = false;
+            } catch {
+              btn.disabled = false;
+            }
+          };
+          row.append(meta, btn);
+          devicesListEl.appendChild(row);
+        }
+      } catch {
+        devicesListEl.textContent = "Failed to load devices";
+        if (devicesSubEl) devicesSubEl.textContent = "Active remote clients";
+      }
+    }
+    if (devicesRefreshBtn) devicesRefreshBtn.onclick = refreshDevices;
     if (infoAutostartChk) {
       infoAutostartChk.onchange = async () => {
         const enabled = infoAutostartChk.checked;
@@ -1751,6 +2044,7 @@
       connectModal.hidden = false;
       connectQrEl.textContent = "Loading...";
       if (infoNetMsgEl) infoNetMsgEl.hidden = true;
+      refreshDevices();
       try {
         const res = await fetch("/api/info", { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -1809,18 +2103,26 @@
       const netSaveBtn = document.getElementById("connect-net-save-btn");
       if (netSaveBtn) {
         netSaveBtn.onclick = async () => {
+          const port = Number(infoPortInputEl.value.trim());
+          if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+            infoNetMsgEl.textContent = "Port must be an integer between 1024 and 65535.";
+            infoNetMsgEl.hidden = false;
+            return;
+          }
           netSaveBtn.disabled = true;
           try {
-            const port = parseInt(infoPortInputEl.value, 10);
             const selected_ip = infoIpSelectEl.value || null;
             const res = await fetch("/api/network", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ port, selected_ip }),
             });
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-              infoNetMsgEl.textContent = data.error || "Failed to save network config";
+            let data = null;
+            try {
+              data = await res.json();
+            } catch {}
+            if (!res.ok || !data || !data.ok) {
+              infoNetMsgEl.textContent = (data && data.error) || "Failed to save network config";
               infoNetMsgEl.hidden = false;
               return;
             }
@@ -1828,6 +2130,9 @@
             infoNetMsgEl.textContent = data.restart_required
               ? "Saved. Restart RemoteDeck to bind the new port."
               : "Saved. QR updated for selected adapter.";
+            infoNetMsgEl.hidden = false;
+          } catch {
+            infoNetMsgEl.textContent = "Failed to save network config";
             infoNetMsgEl.hidden = false;
           } finally {
             netSaveBtn.disabled = false;

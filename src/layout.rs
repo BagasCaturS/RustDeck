@@ -1,10 +1,9 @@
-use std::{fs, path::Path};
+use std::{collections::HashSet, fs, path::Path};
 
 use serde::{Deserialize, Serialize};
 
 use crate::protocol::{
-    MediaAction, parse_hotkey, validate_app_target, validate_power_action, validate_type_text,
-    validate_url,
+    MediaAction, parse_hotkey, validate_action, validate_app_target, validate_url,
 };
 
 fn default_span() -> u8 {
@@ -24,6 +23,8 @@ pub enum WidgetKind {
     WindowSwitcher,
     Clock,
     Timer,
+    Stopwatch,
+    Weather,
     PowerLock,
     Discord,
     Sequence,
@@ -39,41 +40,20 @@ pub struct SequenceStep {
 }
 
 pub fn validate_sequence(raw: &str) -> Result<Vec<SequenceStep>, String> {
-    let steps: Vec<SequenceStep> =
+    let mut steps: Vec<SequenceStep> =
         serde_json::from_str(raw).map_err(|e| format!("invalid sequence json: {e}"))?;
     if steps.is_empty() || steps.len() > 10 {
         return Err("sequence must contain 1 to 10 steps".into());
     }
-    for step in &steps {
-        let action = step.action.trim();
-        if action.is_empty() {
+    for step in &mut steps {
+        step.action = step.action.trim().to_string();
+        if step.action.is_empty() {
             return Err("sequence step action cannot be empty".into());
         }
         if step.delay_ms > 10_000 {
             return Err("sequence step delay_ms cannot exceed 10000".into());
         }
-        let payload = step.payload.as_deref().unwrap_or("");
-        match action {
-            "hotkey" => {
-                parse_hotkey(payload)?;
-            }
-            "open_url" => {
-                validate_url(payload)?;
-            }
-            "launch_app" => {
-                validate_app_target(payload)?;
-            }
-            "power_action" => {
-                validate_power_action(payload)?;
-            }
-            "type_text" => {
-                validate_type_text(payload)?;
-            }
-            "sequence" => {
-                return Err("nested sequence is not allowed".into());
-            }
-            _ => {}
-        }
+        validate_action(&step.action, step.payload.as_deref())?;
     }
     Ok(steps)
 }
@@ -287,9 +267,13 @@ pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
     if cfg.pages.is_empty() || cfg.pages.len() > 12 {
         return Err("pages count must be between 1 and 12".into());
     }
+    let mut page_ids = HashSet::new();
     for p in &cfg.pages {
         if p.id.trim().is_empty() || p.name.trim().is_empty() {
             return Err("page id and name cannot be empty".into());
+        }
+        if !page_ids.insert(p.id.as_str()) {
+            return Err(format!("duplicate page id: {}", p.id));
         }
         if !(1..=6).contains(&p.columns) {
             return Err("columns must be between 1 and 6".into());
@@ -297,9 +281,13 @@ pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
         if p.widgets.len() > 32 {
             return Err("maximum 32 widgets per page".into());
         }
+        let mut widget_ids = HashSet::new();
         for w in &p.widgets {
             if w.id.trim().is_empty() || w.label.trim().is_empty() {
                 return Err("widget id and label cannot be empty".into());
+            }
+            if !widget_ids.insert(w.id.as_str()) {
+                return Err(format!("duplicate widget id: {}", w.id));
             }
             if !(1..=6).contains(&w.col_span) || !(1..=6).contains(&w.row_span) {
                 return Err("widget col_span and row_span must be between 1 and 6".into());
@@ -322,12 +310,21 @@ pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
                 WidgetKind::Sequence => {
                     validate_sequence(&w.payload)?;
                 }
+                WidgetKind::Weather => {
+                    if w.payload.trim().is_empty() {
+                        return Err("weather city cannot be empty".into());
+                    }
+                    if w.payload.chars().count() > 80 {
+                        return Err("weather city is too long".into());
+                    }
+                }
                 WidgetKind::MediaPlayer
                 | WidgetKind::VolumeSlider
                 | WidgetKind::Lyrics
                 | WidgetKind::WindowSwitcher
                 | WidgetKind::Clock
                 | WidgetKind::Timer
+                | WidgetKind::Stopwatch
                 | WidgetKind::PowerLock
                 | WidgetKind::Discord => {}
             }
@@ -402,7 +399,7 @@ pub fn load_layout(path: &Path) -> LayoutConfig {
                     && let Ok(cfg) = parse_layout_json(&bak_raw)
                 {
                     eprintln!("Recovered layout from backup {}", bak.display());
-                    let _ = save_layout(path, &cfg);
+                    let _ = save_layout_inner(path, &cfg, false);
                     return cfg;
                 }
                 LayoutConfig::default()
@@ -441,10 +438,14 @@ pub fn write_atomic(path: &Path, content: &str, backup: bool) -> Result<(), Stri
     Ok(())
 }
 
-pub fn save_layout(path: &Path, cfg: &LayoutConfig) -> Result<(), String> {
+fn save_layout_inner(path: &Path, cfg: &LayoutConfig, backup: bool) -> Result<(), String> {
     validate_layout(cfg)?;
     let raw = serde_json::to_string_pretty(cfg).map_err(|e| format!("serialize failed: {e}"))?;
-    write_atomic(path, &raw, true)
+    write_atomic(path, &raw, backup)
+}
+
+pub fn save_layout(path: &Path, cfg: &LayoutConfig) -> Result<(), String> {
+    save_layout_inner(path, cfg, true)
 }
 
 #[cfg(test)]
@@ -494,5 +495,59 @@ mod tests {
 
         let nested = r#"[{"action":"sequence","payload":"[]","delay_ms":0}]"#;
         assert!(validate_sequence(nested).is_err());
+
+        let unknown = r#"[{"action":"play_pause_typo","payload":"","delay_ms":0}]"#;
+        assert!(validate_sequence(unknown).is_err());
+
+        let trimmed = r#"[{"action":" hotkey ","payload":"ctrl+m","delay_ms":0}]"#;
+        assert_eq!(validate_sequence(trimmed).unwrap()[0].action, "hotkey");
+    }
+
+    #[test]
+    fn rejects_duplicate_page_and_widget_ids() {
+        let mut cfg = LayoutConfig::default();
+        cfg.pages[1].id = cfg.pages[0].id.clone();
+        assert!(validate_layout(&cfg).is_err());
+
+        let mut cfg = LayoutConfig::default();
+        cfg.pages[0].widgets[1].id = cfg.pages[0].widgets[0].id.clone();
+        assert!(validate_layout(&cfg).is_err());
+    }
+
+    #[test]
+    fn validates_stopwatch_and_weather_widgets() {
+        let mut cfg = LayoutConfig::default();
+        cfg.pages[0].widgets[0].kind = WidgetKind::Stopwatch;
+        cfg.pages[0].widgets[0].payload.clear();
+        assert!(validate_layout(&cfg).is_ok());
+
+        cfg.pages[0].widgets[1].kind = WidgetKind::Weather;
+        cfg.pages[0].widgets[1].payload = "Jakarta".into();
+        assert!(validate_layout(&cfg).is_ok());
+
+        cfg.pages[0].widgets[1].payload = "   ".into();
+        assert!(validate_layout(&cfg).is_err());
+    }
+
+    #[test]
+    fn recovers_corrupt_layout_without_overwriting_backup() {
+        let dir = std::env::temp_dir().join(format!("remotedeck-layout-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("layout.json");
+        let bak = path.with_extension("json.bak");
+        let good_cfg = LayoutConfig::default();
+        let good_raw = serde_json::to_string_pretty(&good_cfg).unwrap();
+        fs::write(&path, "{ broken").unwrap();
+        fs::write(&bak, &good_raw).unwrap();
+
+        let loaded = load_layout(&path);
+        assert_eq!(loaded, good_cfg);
+        assert_eq!(fs::read_to_string(&bak).unwrap(), good_raw);
+        assert_eq!(
+            parse_layout_json(&fs::read_to_string(&path).unwrap()).unwrap(),
+            loaded
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

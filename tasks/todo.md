@@ -58,8 +58,8 @@
 ## P2 — Menengah (Kontrol Audio, Monitoring Sistem & Kenyamanan Shell)
 - [x] (code done, lowered from P2 — awaiting local build/verify) P2.1 System Tray Icon & Minimize-to-Tray (Open, Copy URL, Quit via Win32 `Shell_NotifyIconW`) | files: `Cargo.toml`, `src/tray.rs`, `src/main.rs`
 - [x] (code done, lowered from P2 — awaiting local build/verify) P2.2 Start with Windows Toggle (`HKCU\...\Run\RemoteDeck` + `GET/POST /api/autostart` + UI checkbox) | files: `src/server.rs`, `src/editor.html`
-- [ ] **[NEXT URGENT]** P2.3 Paired Devices List & One-Click Revoke | files: `src/server.rs`, `src/editor.html` | Verify: active WS clients listed and disconnect immediately on revoke.
-- [ ] P2.4 View-Only vs. Control Mode Per Device (separate QR/token scope) | files: `src/server.rs`, `src/index.html` | Verify: view-only client receives state updates but commands return 403/error.
+- [x] (code done — awaiting local build/verify) P2.3 Paired Devices List & One-Click Revoke (`GET /api/devices`, `POST /api/devices/{id}/revoke`, WS client registry, Connect Phone modal list) | files: `src/server.rs`, `src/editor.html`, `src/main.rs` | Verify: active WS clients listed and disconnect immediately on revoke.
+- [ ] **[NEXT URGENT]** P2.4 View-Only vs. Control Mode Per Device (separate QR/token scope) | files: `src/server.rs`, `src/index.html` | Verify: view-only client receives state updates but commands return 403/error.
 - [ ] **Checkpoint P2-A**: tray, startup, and multi-device auth verified.
 - [ ] P2.5 Per-App Volume Mixer (Windows Core Audio / WASAPI faders) | files: new `src/audio.rs`, `src/server.rs`, `src/layout.rs`, `src/index.html` | Verify: per-app faders adjust target app volume independently.
 - [ ] P2.6 Audio Output Device Switcher (Headphones / Speakers / HDMI) | files: `src/audio.rs`, `src/actions.rs`, `src/editor.html` | Verify: one tap switches Windows default playback endpoint.
@@ -76,7 +76,9 @@
 - [ ] P2.15 Script / Shell Command Runner (PowerShell/CMD hidden window + exit code) | files: `src/actions.rs`, `src/layout.rs`, `src/editor.html` | Verify: test script runs hidden and returns ok/error status.
 - [ ] P2.16 Live Interactive Preview Mode in `/editor` | files: `src/editor.html` | Verify: preview simulates phone aspect ratio and fires commands.
 - [ ] P2.17 Theme Customization & Custom SVG/PNG Icon Upload (`%APPDATA%\RemoteDeck\icons`) | files: `src/server.rs`, `src/editor.html`, `src/index.html` | Verify: uploaded icon renders in both `/editor` and remote display.
-- [ ] **Checkpoint P2-D**: full regression test + `cargo build --release` pass.
+- [x] P2.18 Add `coding`, `meeting`, and `browser` preset categories in `PRESET_CATEGORIES` | files: `src/editor.html` | Verify: automated Node check passed (`OK: src/editor.html`, 12 categories + `all`).
+- [x] P2.19 Add 40 verified quick-win presets (`coding` 7, `meeting` 6, `browser` 6, plus expanded `stream` +4, `time` +4, `weather` +6, `editing` +4, `system` +3 -> 114 total) using only `ICONS`/`EXTRA_ICONS` and `parse_hotkey`-valid keys | files: `src/editor.html` | Verify: automated Node check passed (`Total presets: 114`, zero invalid cats/icons/hotkeys).
+- [ ] **Checkpoint P2-D**: run `cargo test --locked`, `cargo clippy --all-targets -- -D warnings`, and `cargo build --release` locally (sandbox lacks `link.exe`).
 
 ---
 

@@ -3,6 +3,31 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- New generic `weather` widget (live Open-Meteo conditions by editable city name) and `stopwatch` widget.
+- Expanded preset library with consolidated generic Timer, Clock, Weather, and Open Windows presets whose parameters are editable in the Inspector, plus additional app, system, editing, and link presets.
+- New weather and utility SVG icons, weather card styling, and richer preset categories.
+- Improved lyric parsing for word-level LRC tags, TTML lyrics, and base64-encoded lyric data.
+- Visual polish for the remote PWA, including a frosted-glass background and refreshed card styling.
+
+### Fixed
+
+- Origin and Host validation now blocks cross-site localhost WebSocket hijacking, DNS rebinding, and loopback CSRF.
+- Corrupt layout recovery keeps the good backup file intact; layout validation rejects duplicate page and widget IDs.
+- Device revocation persists per IP + User-Agent until token rotation or restart; broadcast laggy sockets close instead of missing revoke/rotate events.
+- Lyrics lookup runs off the media polling thread; malformed LRC timestamps cannot panic the media thread.
+- Remote UI: volume pointer-cancel keeps the current level, media progress uses the local clock, and timers/stopwatches survive page switches and are cleaned up when removed.
+- Editor: undo history records one step per resize/text edit, the Connect Phone modal scrolls at the minimum window size, invalid port input shows an error, and sequence validation rejects unknown actions.
+- Windows helpers hide console flashes from `netsh`, `reg`, and `shutdown`; firewall status validates the configured port.
+- Security docs clarify that the pairing token grants full control and command validation is a guardrail, not a sandbox.
+
+### Changed
+
+- Power-action validation and dispatch share one enum; test-only IPC helpers moved into tests and redundant dead-code attributes removed.
+
 ## [0.3.0] - 2026-12-25
 
 First public release.

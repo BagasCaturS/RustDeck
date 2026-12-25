@@ -1,21 +1,15 @@
-use std::io::{Cursor, Read, Write};
+use std::io::{Read, Write};
 
 use serde_json::{Value, json};
 
-#[allow(dead_code)]
 pub const OP_HANDSHAKE: u32 = 0;
-#[allow(dead_code)]
 pub const OP_FRAME: u32 = 1;
-#[allow(dead_code)]
 pub const OP_CLOSE: u32 = 2;
-#[allow(dead_code)]
 pub const OP_PING: u32 = 3;
-#[allow(dead_code)]
 pub const OP_PONG: u32 = 4;
 
 const MAX_FRAME_LEN: usize = 16 * 1024 * 1024;
 
-#[allow(dead_code)]
 pub fn encode_frame(opcode: u32, payload: &Value) -> Result<Vec<u8>, String> {
     let body = serde_json::to_vec(payload).map_err(|e| format!("encode json failed: {e}"))?;
     if body.len() > MAX_FRAME_LEN {
@@ -28,7 +22,6 @@ pub fn encode_frame(opcode: u32, payload: &Value) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-#[allow(dead_code)]
 pub fn write_frame<W: Write>(writer: &mut W, opcode: u32, payload: &Value) -> Result<(), String> {
     let frame = encode_frame(opcode, payload)?;
     writer
@@ -37,7 +30,6 @@ pub fn write_frame<W: Write>(writer: &mut W, opcode: u32, payload: &Value) -> Re
     writer.flush().map_err(|e| format!("ipc flush failed: {e}"))
 }
 
-#[allow(dead_code)]
 pub fn read_frame<R: Read>(reader: &mut R) -> Result<(u32, Value), String> {
     let mut header = [0u8; 8];
     reader
@@ -59,7 +51,6 @@ pub fn read_frame<R: Read>(reader: &mut R) -> Result<(u32, Value), String> {
     Ok((opcode, payload))
 }
 
-#[allow(dead_code)]
 pub fn handshake<RW: Read + Write>(pipe: &mut RW, client_id: &str) -> Result<Value, String> {
     let msg = json!({
         "v": 1,
@@ -74,7 +65,6 @@ pub fn handshake<RW: Read + Write>(pipe: &mut RW, client_id: &str) -> Result<Val
 }
 
 #[cfg(windows)]
-#[allow(dead_code)]
 pub fn connect_pipe() -> Result<std::fs::File, String> {
     let mut last_err = String::new();
     for idx in 0..=9 {
@@ -92,20 +82,21 @@ pub fn connect_pipe() -> Result<std::fs::File, String> {
 }
 
 #[cfg(not(windows))]
-#[allow(dead_code)]
 pub fn connect_pipe() -> Result<std::fs::File, String> {
     Err("discord named pipe helper currently targets Windows".into())
 }
 
-#[allow(dead_code)]
-pub fn decode_from_bytes(bytes: &[u8]) -> Result<(u32, Value), String> {
-    let mut cur = Cursor::new(bytes);
-    read_frame(&mut cur)
-}
-
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use super::*;
+    use serde_json::Value;
+
+    fn decode_from_bytes(bytes: &[u8]) -> Result<(u32, Value), String> {
+        let mut cur = Cursor::new(bytes);
+        read_frame(&mut cur)
+    }
 
     #[test]
     fn round_trips_handshake_and_frame() {

@@ -1,6 +1,5 @@
 use crate::protocol::{
-    MediaAction, parse_hotkey, validate_app_target, validate_power_action, validate_type_text,
-    validate_url,
+    MediaAction, PowerAction, parse_hotkey, validate_app_target, validate_type_text, validate_url,
 };
 
 #[cfg(windows)]
@@ -16,6 +15,14 @@ use windows::Win32::{
         WindowsAndMessaging::{HWND_BROADCAST, SC_MONITORPOWER, SendMessageW, WM_SYSCOMMAND},
     },
 };
+
+#[cfg(windows)]
+pub fn hidden_command(program: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(program);
+    command.creation_flags(0x0800_0000);
+    command
+}
 
 #[cfg(windows)]
 pub fn virtual_key(action: MediaAction) -> VIRTUAL_KEY {
@@ -188,10 +195,11 @@ pub fn execute_command(action: &str, payload: Option<&str>) -> Result<(), String
 
 #[cfg(windows)]
 fn execute_power(kind: &str) -> Result<(), String> {
-    validate_power_action(kind)?;
-    match kind.to_ascii_lowercase().as_str() {
-        "lock" => unsafe { LockWorkStation().map_err(|e| format!("LockWorkStation failed: {e}")) },
-        "monitor_off" => {
+    match PowerAction::parse(kind)? {
+        PowerAction::Lock => unsafe {
+            LockWorkStation().map_err(|e| format!("LockWorkStation failed: {e}"))
+        },
+        PowerAction::MonitorOff => {
             unsafe {
                 SendMessageW(
                     HWND_BROADCAST,
@@ -202,27 +210,26 @@ fn execute_power(kind: &str) -> Result<(), String> {
             }
             Ok(())
         }
-        "sleep" => std::process::Command::new("rundll32")
+        PowerAction::Sleep => hidden_command("rundll32")
             .args(["powrprof.dll,SetSuspendState", "0,1,0"])
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("failed to sleep: {e}")),
-        "sign_out" => std::process::Command::new("shutdown")
+        PowerAction::SignOut => hidden_command("shutdown")
             .arg("/l")
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("failed to sign out: {e}")),
-        "restart" => std::process::Command::new("shutdown")
+        PowerAction::Restart => hidden_command("shutdown")
             .args(["/r", "/t", "0"])
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("failed to restart: {e}")),
-        "shutdown" => std::process::Command::new("shutdown")
+        PowerAction::Shutdown => hidden_command("shutdown")
             .args(["/s", "/t", "0"])
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("failed to shutdown: {e}")),
-        other => Err(format!("unsupported power action: {other}")),
     }
 }
 

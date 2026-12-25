@@ -14,8 +14,9 @@ RemoteDeck is a native Windows desktop app written in Rust. It wraps a local web
 
 ## Features
 
-- **Bento-grid remote UI** — drag-and-drop widget editor with pages, resizable spans, ~50 widget presets, undo/redo, and JSON import/export.
+- **Bento-grid remote UI** — drag-and-drop widget editor with pages, resizable spans, 70+ widget presets, undo/redo, and JSON import/export.
 - **Media & lyrics** — live now-playing card via Windows SMTC, playback controls, seeking, album art, master volume slider, and synced/plain lyrics from [LRCLIB](https://lrclib.net).
+- **Weather & timers** — live current conditions from Open-Meteo by city name, plus countdown timers and a stopwatch.
 - **Window switcher** — list and focus open windows with live icons and titles; optionally auto-switch pages based on the active app.
 - **Actions** — media keys, custom hotkey combos, text typing, URL/app launching, power controls (`lock`, `sleep`, `monitor_off`, `sign_out`, `restart`, `shutdown`), and multi-step sequences.
 - **Discord integration** — Discord Desktop RPC over named pipe: voice mute/deafen toggles, selected voice channel, and notifications.
@@ -100,6 +101,8 @@ Closing the desktop window hides the app to the system tray so the phone deck ke
 | `window_switcher` | Lists open windows, tap to focus | — |
 | `clock` | Local clock | — |
 | `timer` | Countdown timer | minutes, e.g. `25` |
+| `stopwatch` | Local stopwatch (start/pause/double-tap reset) | — |
+| `weather` | Current weather via Open-Meteo (needs phone internet) | city name, e.g. `Jakarta` |
 | `power_lock` | Locks the workstation | — |
 | `discord` | Discord voice controls and notifications (mute/deafen) | — |
 | `sequence` | Runs up to 10 steps with delays | JSON steps in layout JSON |
@@ -158,9 +161,9 @@ The server broadcasts `layout_updated`, `auth_rotated`, `discord_state`, `media_
 RemoteDeck is intended for a **trusted private LAN**:
 
 - The server speaks **plain HTTP/WebSocket** (no TLS) on `0.0.0.0`. Do not expose the port to the internet or untrusted networks.
-- Loopback (`127.0.0.1` / `::1`) is trusted. Other clients must present the pairing token; token comparison is constant-time.
-- Sensitive mutations (layout, network config, autostart, Discord credentials, token rotation) are **loopback-only**.
-- Commands are validated and hardened: URL schemes are limited to `http`/`https`, `launch_app` blocks shell/system tools and dangerous schemes, `type_text` is capped at 512 characters, power actions are whitelisted, and sequences cannot nest.
+- Loopback (`127.0.0.1` / `::1`) is trusted. Requests with a mismatched `Origin` header or a non-loopback `Host` are rejected. Other clients must present the pairing token; token comparison is constant-time.
+- Sensitive mutations (layout, network config, autostart, Discord credentials, token rotation, device revoke) are **loopback-only**.
+- A valid pairing token grants **full control**. Input checks — `http`/`https` URLs only, a `launch_app` denylist, 512-character `type_text` limit, power-action allowlist, and non-nested sequences — are guardrails against mistakes, not a sandbox. A token holder can still open applications or use hotkeys/text input to run commands, so only pair trusted browsers.
 - Discord credentials are stored in plaintext in `%APPDATA%\RemoteDeck\discord.json` — keep that file private and rotate the secret if it leaks.
 
 Found a vulnerability? Please follow [SECURITY.md](SECURITY.md) and report it privately.

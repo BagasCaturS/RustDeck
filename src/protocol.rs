@@ -70,10 +70,72 @@ pub fn validate_url(url: &str) -> Result<(), String> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerAction {
+    Lock,
+    Sleep,
+    MonitorOff,
+    SignOut,
+    Restart,
+    Shutdown,
+}
+
+impl PowerAction {
+    pub fn parse(kind: &str) -> Result<Self, String> {
+        match kind.trim().to_ascii_lowercase().as_str() {
+            "lock" => Ok(Self::Lock),
+            "sleep" => Ok(Self::Sleep),
+            "monitor_off" => Ok(Self::MonitorOff),
+            "sign_out" => Ok(Self::SignOut),
+            "restart" => Ok(Self::Restart),
+            "shutdown" => Ok(Self::Shutdown),
+            other => Err(format!("unsupported power action: {other}")),
+        }
+    }
+}
+
 pub fn validate_power_action(kind: &str) -> Result<(), String> {
-    match kind.trim().to_ascii_lowercase().as_str() {
-        "lock" | "sleep" | "monitor_off" | "sign_out" | "restart" | "shutdown" => Ok(()),
-        other => Err(format!("unsupported power action: {other}")),
+    PowerAction::parse(kind).map(|_| ())
+}
+
+pub fn validate_action(action: &str, payload: Option<&str>) -> Result<(), String> {
+    if MediaAction::from_str(action).is_some() {
+        return Ok(());
+    }
+    let payload = payload.unwrap_or("");
+    match action {
+        "hotkey" => {
+            parse_hotkey(payload)?;
+            Ok(())
+        }
+        "type_text" => validate_type_text(payload),
+        "open_url" => validate_url(payload),
+        "launch_app" => validate_app_target(payload),
+        "focus_window" => payload
+            .trim()
+            .parse::<u64>()
+            .map(|_| ())
+            .map_err(|_| format!("invalid window handle: {}", payload.trim())),
+        "power_lock" => Ok(()),
+        "power_action" => validate_power_action(payload),
+        "set_volume" => {
+            let pct: u8 = payload
+                .trim()
+                .parse()
+                .map_err(|_| format!("invalid volume: {}", payload.trim()))?;
+            if pct > 100 {
+                return Err("volume must be between 0 and 100".into());
+            }
+            Ok(())
+        }
+        "media_seek" => payload
+            .trim()
+            .parse::<u64>()
+            .map(|_| ())
+            .map_err(|_| format!("invalid seek position: {}", payload.trim())),
+        "discord_toggle_mute" | "discord_toggle_deafen" => Ok(()),
+        "sequence" => Err("nested sequence is not allowed".into()),
+        other => Err(format!("unknown action: {other}")),
     }
 }
 
@@ -246,6 +308,7 @@ mod tests {
         assert!(validate_app_target("javascript:alert(1)").is_err());
         assert!(validate_app_target("spotify").is_ok());
         assert!(validate_app_target("steam://open/main").is_ok());
+        assert!(validate_app_target("wt.exe").is_ok());
     }
 
     #[test]
@@ -255,5 +318,9 @@ mod tests {
         assert!(validate_power_action("format_disk").is_err());
         assert!(validate_type_text("hello").is_ok());
         assert!(validate_type_text("").is_err());
+        assert!(validate_action("play_pause", None).is_ok());
+        assert!(validate_action("hotkey", Some("ctrl+m")).is_ok());
+        assert!(validate_action("set_volume", Some("101")).is_err());
+        assert!(validate_action("typo_action", None).is_err());
     }
 }

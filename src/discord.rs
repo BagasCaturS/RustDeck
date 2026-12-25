@@ -111,6 +111,16 @@ impl DiscordHandle {
     }
 }
 
+#[cfg(test)]
+impl DiscordHandle {
+    pub fn test_handle() -> Self {
+        Self {
+            state: Arc::new(RwLock::new(DiscordState::default())),
+            pipe_writer: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
 fn update_state(
     state: &Arc<RwLock<DiscordState>>,
     tx: &broadcast::Sender<String>,

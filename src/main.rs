@@ -67,6 +67,8 @@ fn main() {
                 layout_path: layout_path.clone(),
                 auth_token: Arc::new(RwLock::new(auth_token)),
                 auth_path,
+                clients: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
+                revoked: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
                 discord_path,
                 network: Arc::new(RwLock::new(network_cfg)),
                 network_path,
@@ -97,15 +99,18 @@ fn main() {
                 println!("Layout File : {}", layout_path.display());
             }
 
-            // /ws requires pairing token on LAN; editor/auth/network mutations are loopback-only
-            let _ = axum::serve(
-                listener,
-                server::router(state).into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(async move {
-                let _ = shutdown_rx.await;
-            })
-            .await;
+            // Stop accepting immediately on quit; dropping the serve future aborts idle keep-alive connections.
+            let serve = async {
+                let _ = axum::serve(
+                    listener,
+                    server::router(state).into_make_service_with_connect_info::<SocketAddr>(),
+                )
+                .await;
+            };
+            tokio::select! {
+                _ = serve => {}
+                _ = shutdown_rx => {}
+            }
         });
     });
 

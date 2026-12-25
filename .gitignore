@@ -7,3 +7,4 @@ network.json
 *.json.tmp
 *.corrupt.bak
 .commandcode/
+tasks
