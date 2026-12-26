@@ -551,71 +551,241 @@
 
     /* Discord Card */
     .discord-card {
+      --dc-accent: #7289ff;
+      --dc-accent-soft: rgba(114, 137, 255, 0.14);
+      --dc-accent-border: rgba(114, 137, 255, 0.34);
+      --dc-danger-soft: rgba(248, 113, 113, 0.14);
+      --dc-danger-border: rgba(248, 113, 113, 0.45);
+      position: relative;
       border: 1px solid var(--border);
       border-radius: 18px;
-      background: var(--surface);
-      padding: 16px;
+      background:
+        radial-gradient(circle at top right, rgba(114, 137, 255, 0.12), transparent 52%),
+        var(--surface);
+      padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      overflow: auto;
+      overflow-y: auto;
+      scrollbar-width: none;
     }
+    .discord-card::-webkit-scrollbar { display: none; }
     .dc-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      flex-wrap: wrap;
     }
-    .dc-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .dc-title { font-size: 0.95rem; font-weight: 700; }
-    .dc-channel { font-size: 0.76rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dc-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .dc-avatar {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: var(--dc-accent-soft);
+      border: 1px solid var(--dc-accent-border);
+      color: var(--dc-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .dc-avatar svg { width: 20px; height: 20px; }
+    .dc-status-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--muted);
+      border: 2px solid var(--surface);
+      transition: background 180ms ease;
+    }
+    .dc-status-dot.on {
+      background: var(--ok);
+      box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5);
+      animation: dcPulse 2.4s ease-out infinite;
+    }
+    .dc-status-dot.off { background: var(--danger); }
+    @keyframes dcPulse {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
+      70% { box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .dc-title {
+      font-size: 0.94rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+    .dc-channel {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+      max-width: 100%;
+      font-size: 0.74rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dc-channel svg { width: 12px; height: 12px; flex-shrink: 0; color: var(--ok); }
     .dc-badge {
-      font-size: 0.72rem;
-      font-weight: 600;
-      padding: 3px 9px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      padding: 4px 9px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: var(--bg);
+      background: rgba(255, 255, 255, 0.03);
       color: var(--muted);
       flex-shrink: 0;
     }
-    .dc-badge.on { color: var(--ok); border-color: #1f4f3f; }
-    .dc-badge.off { color: var(--danger); border-color: #4f2a2d; }
+    .dc-badge.on { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+    .dc-badge.off { color: var(--danger); border-color: var(--dc-danger-border); background: var(--dc-danger-soft); }
     .dc-error {
-      font-size: 0.75rem;
+      font-size: 0.73rem;
+      line-height: 1.35;
       color: var(--danger);
-      background: rgba(248, 113, 113, 0.08);
-      border: 1px solid #4f2a2d;
+      background: var(--dc-danger-soft);
+      border: 1px solid var(--dc-danger-border);
       border-radius: 10px;
       padding: 8px 10px;
+      word-break: break-word;
     }
-    .dc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .dc-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
     .dc-btn {
-      min-height: 54px;
+      min-height: 58px;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--bg);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.035);
       color: var(--text);
       padding: 10px 12px;
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-size: 0.86rem;
-      font-weight: 600;
+      justify-content: flex-start;
+      gap: 10px;
+      text-align: left;
       cursor: pointer;
       touch-action: manipulation;
+      transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
     }
-    .dc-btn:hover { background: var(--surface-hover); }
-    .dc-btn.active { background: rgba(248, 113, 113, 0.14); border-color: var(--danger); color: var(--danger); }
-    .dc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .dc-notifs-head { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .dc-notifs { display: flex; flex-direction: column; gap: 6px; }
-    .dc-notif { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 7px 10px; }
-    .dc-notif-title { font-size: 0.8rem; font-weight: 600; }
-    .dc-notif-body { font-size: 0.76rem; color: var(--muted); word-break: break-word; }
-    .dc-empty { font-size: 0.76rem; color: var(--muted); margin: 0; }
+    .dc-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.075);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    .dc-btn:active:not(:disabled) { transform: scale(0.98); }
+    .dc-btn:focus-visible {
+      outline: 2px solid var(--dc-accent);
+      outline-offset: 2px;
+    }
+    .dc-btn-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--dc-accent-soft);
+      color: var(--dc-accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .dc-btn-icon svg { width: 17px; height: 17px; }
+    .dc-btn-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .dc-btn-label {
+      font-size: 0.84rem;
+      font-weight: 650;
+      line-height: 1.15;
+    }
+    .dc-btn-sub {
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dc-btn.active {
+      background: var(--dc-danger-soft);
+      border-color: var(--dc-danger-border);
+      color: var(--danger);
+    }
+    .dc-btn.active .dc-btn-icon {
+      background: rgba(248, 113, 113, 0.22);
+      color: var(--danger);
+    }
+    .dc-btn.active .dc-btn-sub { color: rgba(248, 113, 113, 0.82); }
+    .dc-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .dc-notifs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .dc-notifs-head {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .dc-count {
+      font-size: 0.66rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--dc-accent-soft);
+      color: var(--dc-accent);
+    }
+    .dc-notifs {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+    .dc-notif {
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-left: 3px solid var(--dc-accent);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.025);
+      padding: 7px 10px;
+    }
+    .dc-notif-title { font-size: 0.78rem; font-weight: 650; line-height: 1.2; }
+    .dc-notif-body { font-size: 0.73rem; color: var(--muted); margin-top: 2px; line-height: 1.3; word-break: break-word; }
+    .dc-empty {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+    }
+    .dc-empty svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.7; }
+    @media (prefers-reduced-motion: reduce) {
+      .dc-status-dot.on { animation: none !important; }
+      .dc-btn { transition: none !important; }
+    }
 
     /* Weather Card */
     .weather-card {
@@ -2211,6 +2381,15 @@
       head.className = "dc-head";
       const titleWrap = document.createElement("div");
       titleWrap.className = "dc-title-wrap";
+
+      const avatar = document.createElement("div");
+      avatar.className = "dc-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      const dot = document.createElement("span");
+      dot.className = "dc-status-dot";
+      dot.dataset.dcDot = "1";
+      avatar.append(svgIcon(w.icon || "chat"), dot);
+
       const titleBox = document.createElement("div");
       titleBox.style.minWidth = "0";
       const title = document.createElement("div");
@@ -2220,7 +2399,7 @@
       channel.className = "dc-channel";
       channel.dataset.dcChannel = "1";
       titleBox.append(title, channel);
-      titleWrap.append(svgIcon(w.icon || "chat"), titleBox);
+      titleWrap.append(avatar, titleBox);
 
       const badge = document.createElement("span");
       badge.className = "dc-badge";
@@ -2248,15 +2427,46 @@
       deafBtn.addEventListener("click", () => send("discord_toggle_deafen"));
       actions.append(muteBtn, deafBtn);
 
+      const notifsBar = document.createElement("div");
+      notifsBar.className = "dc-notifs-bar";
       const notifsHead = document.createElement("div");
       notifsHead.className = "dc-notifs-head";
       notifsHead.textContent = "Recent Notifications";
+      const countBadge = document.createElement("span");
+      countBadge.className = "dc-count";
+      countBadge.dataset.dcCount = "1";
+      countBadge.textContent = "0";
+      notifsBar.append(notifsHead, countBadge);
+
       const notifs = document.createElement("div");
       notifs.className = "dc-notifs";
       notifs.dataset.dcNotifs = "1";
 
-      card.append(head, errBox, actions, notifsHead, notifs);
+      card.append(head, errBox, actions, notifsBar, notifs);
       return card;
+    }
+
+    function setDiscordBtn(btn, iconName, labelText, subText, active, disabled) {
+      btn.disabled = disabled;
+      btn.className = "dc-btn" + (active ? " active" : "");
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+
+      const iconBox = document.createElement("span");
+      iconBox.className = "dc-btn-icon";
+      iconBox.setAttribute("aria-hidden", "true");
+      iconBox.appendChild(svgIcon(iconName));
+
+      const meta = document.createElement("span");
+      meta.className = "dc-btn-meta";
+      const lbl = document.createElement("span");
+      lbl.className = "dc-btn-label";
+      lbl.textContent = labelText;
+      const sub = document.createElement("span");
+      sub.className = "dc-btn-sub";
+      sub.textContent = subText;
+      meta.append(lbl, sub);
+
+      btn.replaceChildren(iconBox, meta);
     }
 
     function updateDiscordCards() {
@@ -2266,46 +2476,70 @@
 
       for (const card of cards) {
         const badge = card.querySelector("[data-dc-badge='1']");
+        const dot = card.querySelector("[data-dc-dot='1']");
         if (badge) {
           if (st.connected) { badge.textContent = "Connected"; badge.className = "dc-badge on"; }
           else if (st.configured) { badge.textContent = "Offline"; badge.className = "dc-badge off"; }
           else { badge.textContent = "Not Configured"; badge.className = "dc-badge"; }
         }
+        if (dot) {
+          if (st.connected) dot.className = "dc-status-dot on";
+          else if (st.configured) dot.className = "dc-status-dot off";
+          else dot.className = "dc-status-dot";
+        }
         const channel = card.querySelector("[data-dc-channel='1']");
         if (channel) {
-          channel.textContent = st.channel_name
-            ? `Voice: ${st.channel_name}`
-            : (st.connected ? "No voice channel" : "Waiting for Discord desktop");
+          channel.replaceChildren();
+          if (st.channel_name) {
+            const chText = document.createElement("span");
+            chText.textContent = st.channel_name;
+            channel.append(svgIcon("volup"), chText);
+          } else {
+            channel.textContent = st.connected ? "No voice channel" : "Waiting for Discord desktop";
+          }
         }
         const errBox = card.querySelector("[data-dc-error='1']");
         if (errBox) {
-          if (st.last_error && !st.connected) { errBox.textContent = st.last_error; errBox.hidden = false; }
+          if (st.last_error) { errBox.textContent = st.last_error; errBox.hidden = false; }
           else errBox.hidden = true;
         }
         const muteBtn = card.querySelector("[data-dc-mute='1']");
         if (muteBtn) {
-          muteBtn.disabled = !canControl;
-          muteBtn.className = "dc-btn" + (st.muted ? " active" : "");
-          const lbl = document.createElement("span");
-          lbl.textContent = st.muted ? "Muted" : "Mic On";
-          muteBtn.replaceChildren(svgIcon(st.muted ? "mic-off" : "mic"), lbl);
+          setDiscordBtn(
+            muteBtn,
+            st.muted ? "mic-off" : "mic",
+            st.muted ? "Muted" : "Mic On",
+            st.muted ? "Tap to unmute" : "Tap to mute",
+            !!st.muted,
+            !canControl
+          );
         }
         const deafBtn = card.querySelector("[data-dc-deaf='1']");
         if (deafBtn) {
-          deafBtn.disabled = !canControl;
-          deafBtn.className = "dc-btn" + (st.deafened ? " active" : "");
-          const lbl = document.createElement("span");
-          lbl.textContent = st.deafened ? "Deafened" : "Audio On";
-          deafBtn.replaceChildren(svgIcon("headphones"), lbl);
+          setDiscordBtn(
+            deafBtn,
+            "headphones",
+            st.deafened ? "Deafened" : "Audio On",
+            st.deafened ? "Tap to undeafen" : "Tap to deafen",
+            !!st.deafened,
+            !canControl
+          );
+        }
+        const allNotifs = Array.isArray(st.notifications) ? st.notifications : [];
+        const countBadge = card.querySelector("[data-dc-count='1']");
+        if (countBadge) {
+          countBadge.textContent = String(allNotifs.length);
         }
         const notifs = card.querySelector("[data-dc-notifs='1']");
         if (notifs) {
-          const list = Array.isArray(st.notifications) ? st.notifications.slice(0, 5) : [];
+          const list = allNotifs.slice(0, 5);
           notifs.replaceChildren();
           if (list.length === 0) {
             const empty = document.createElement("p");
             empty.className = "dc-empty";
-            empty.textContent = "No recent notifications.";
+            const emptyText = document.createElement("span");
+            emptyText.textContent = "No recent notifications.";
+            empty.append(svgIcon("chat"), emptyText);
             notifs.appendChild(empty);
           } else {
             for (const n of list) {

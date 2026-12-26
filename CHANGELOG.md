@@ -3,6 +3,12 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-26
+
+### Fixed
+
+- Discord mute and deafen controls now work reliably: request and validate voice OAuth scopes, avoid the Windows synchronous named-pipe read/write deadlock via a session command queue with `PeekNamedPipe`, apply `SET_VOICE_SETTINGS` responses and voice update events (`VOICE_SETTINGS_UPDATE` and `_2`), use unique RPC nonces, and surface RPC errors on the Discord card.
+
 ## [0.4.1] - 2026-12-26
 
 ### Fixed

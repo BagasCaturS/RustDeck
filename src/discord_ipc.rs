@@ -92,6 +92,32 @@ pub fn connect_pipe() -> Result<std::fs::File, String> {
     Err(pipe_connect_error(access_denied))
 }
 
+#[cfg(windows)]
+pub fn pipe_has_data(pipe: &std::fs::File) -> Result<bool, String> {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
+
+    let mut available = 0u32;
+    unsafe {
+        PeekNamedPipe(
+            HANDLE(pipe.as_raw_handle()),
+            None,
+            0,
+            None,
+            Some(&mut available),
+            None,
+        )
+    }
+    .map_err(|e| format!("ipc peek failed: {e}"))?;
+    Ok(available > 0)
+}
+
+#[cfg(not(windows))]
+pub fn pipe_has_data(_pipe: &std::fs::File) -> Result<bool, String> {
+    Ok(true)
+}
+
 #[cfg(not(windows))]
 pub fn connect_pipe() -> Result<std::fs::File, String> {
     Err("discord named pipe helper currently targets Windows".into())
