@@ -402,6 +402,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/regenerate", post(regenerate_auth))
         .route("/api/network", post(update_network))
         .route("/api/discord", get(get_discord))
+        .route("/api/discord/authorize", post(discord_authorize))
         .route(
             "/api/discord/config",
             get(get_discord_config).post(save_discord_config),
@@ -645,6 +646,24 @@ async fn save_discord_config(
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(CommandResponse::err(e)),
         ),
+    }
+}
+
+async fn discord_authorize(
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    if !addr.ip().is_loopback() {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(CommandResponse::err(
+                "discord authorization allowed from host PC only",
+            )),
+        );
+    }
+    match state.discord.request_reauth().await {
+        Ok(()) => (StatusCode::OK, Json(CommandResponse::ok())),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(CommandResponse::err(e))),
     }
 }
 
@@ -1242,6 +1261,17 @@ mod tests {
             .await
             .into_response();
         assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+        let res = discord_authorize(ConnectInfo(lan), State(state.clone()))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+
+        state.discord.state.write().await.configured = true;
+        let res = discord_authorize(ConnectInfo(loopback), State(state.clone()))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
 
         let res = regenerate_auth(ConnectInfo(lan), State(state))
             .await

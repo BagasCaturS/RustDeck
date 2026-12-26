@@ -218,17 +218,17 @@
     }
     .deck-grid {
       display: grid;
-      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
-      grid-auto-rows: minmax(86px, auto);
+      grid-template-columns: repeat(calc(var(--cols, 5) * 2), minmax(0, 1fr));
+      grid-auto-rows: minmax(38px, auto);
       grid-auto-flow: dense;
       gap: 10px;
       align-content: start;
     }
-    @media (max-width: 560px) { .deck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .deck-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
     .preview-tile {
       position: relative;
-      min-height: 86px;
+      min-height: 38px;
       border-radius: 14px;
       border: 1px solid var(--border);
       background: var(--bg);
@@ -584,6 +584,13 @@
       </label>
       <div class="modal-head" style="padding-top:12px;border-top:1px solid var(--border)">
         <div>
+          <h2 class="section-title" style="margin:0">Discord</h2>
+          <p id="discord-auth-sub" class="modal-sub">Checking Discord status...</p>
+        </div>
+        <button id="discord-auth-btn" class="btn sm" type="button">Authorize Discord</button>
+      </div>
+      <div class="modal-head" style="padding-top:12px;border-top:1px solid var(--border)">
+        <div>
           <h2 class="section-title" style="margin:0">Connected Devices</h2>
           <p id="devices-sub" class="modal-sub">Active remote clients</p>
         </div>
@@ -646,7 +653,7 @@
       { value: "launch_app", label: "Launch Application", hint: "Exe name (notepad.exe, calc.exe), full path (C:\\...\\app.exe), .lnk shortcut, or URI (spotify:, ms-settings:)." },
       { value: "window_switcher", label: "Open Windows Switcher", hint: "Displays open desktop windows so you can tap to switch apps remotely." },
       { value: "power_lock", label: "Power Action (Confirm)", hint: "Action: lock, sleep, restart, shutdown, sign_out, or monitor_off. Shows a confirmation modal on remote." },
-      { value: "discord", label: "Discord Hub (RPC)", hint: "Requires official Discord Desktop RPC." },
+      { value: "discord", label: "Discord Widget (RPC)", hint: "Modular: hub, mic, deafen, status, voice, notifications, or friends." },
     ];
     const PRESET_CATEGORIES = [
       { id: "all", label: "All" },
@@ -689,12 +696,18 @@
       { cat: "media", label: "Vol Down", sub: "step down", icon: "voldown", kind: "media", payload: "volume_down", defaultLabel: "Vol -", col_span: 1, row_span: 1 },
       { cat: "media", label: "Vol Up", sub: "step up", icon: "volup", kind: "media", payload: "volume_up", defaultLabel: "Vol +", col_span: 1, row_span: 1 },
 
-      // Discord & Voice (5)
+      // Discord & Voice (11)
+      { cat: "discord", label: "Discord Mic (Live)", sub: "1×1 RPC", icon: "mic", kind: "discord", payload: "mic", defaultLabel: "Mic", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Discord Deafen (Live)", sub: "1×1 RPC", icon: "headphones", kind: "discord", payload: "deafen", defaultLabel: "Deafen", col_span: 1, row_span: 1 },
+      { cat: "discord", label: "Discord Status", sub: "2×1 RPC", icon: "chat", kind: "discord", payload: "status", defaultLabel: "Discord", col_span: 2, row_span: 1 },
+      { cat: "discord", label: "Voice Channel", sub: "2×1 RPC", icon: "volup", kind: "discord", payload: "voice", defaultLabel: "Voice", col_span: 2, row_span: 1 },
+      { cat: "discord", label: "Discord Friends", sub: "3×2 online", icon: "star", kind: "discord", payload: "friends", defaultLabel: "Online Friends", col_span: 3, row_span: 2, span2: true },
+      { cat: "discord", label: "Discord Notifs", sub: "3×2 RPC", icon: "list", kind: "discord", payload: "notifications", defaultLabel: "Notifications", col_span: 3, row_span: 2, span2: true },
+      { cat: "discord", label: "Discord Hub (RPC)", sub: "3×2 all-in-one", icon: "chat", kind: "discord", payload: "", defaultLabel: "Discord", col_span: 3, row_span: 2, span2: true },
       { cat: "discord", label: "Mic Mute", sub: "ctrl+shift+m", icon: "mic", kind: "hotkey", payload: "ctrl+shift+m", defaultLabel: "Mic", col_span: 1, row_span: 1 },
       { cat: "discord", label: "Deafen", sub: "ctrl+shift+d", icon: "headphones", kind: "hotkey", payload: "ctrl+shift+d", defaultLabel: "Headset", col_span: 1, row_span: 1 },
       { cat: "discord", label: "Push to Talk", sub: "f9", icon: "mic-off", kind: "hotkey", payload: "f9", defaultLabel: "PTT", col_span: 1, row_span: 1 },
       { cat: "discord", label: "Discord Web", sub: "open url", icon: "link", kind: "open_url", payload: "https://discord.com/app", defaultLabel: "Discord Web", col_span: 1, row_span: 1 },
-      { cat: "discord", label: "Discord Hub (RPC)", sub: "3×2 live", icon: "chat", kind: "discord", payload: "", defaultLabel: "Discord", col_span: 3, row_span: 2, span2: true },
 
       // Windows & System (8)
       { cat: "system", label: "Show Desktop", sub: "win+d", icon: "monitor", kind: "hotkey", payload: "win+d", defaultLabel: "Desktop", col_span: 1, row_span: 1 },
@@ -913,10 +926,10 @@
       }
       const p = currentPage();
       const maxCols = p ? p.columns : 5;
-      const cs = Math.max(1, Math.min(maxCols, Number(colSpan) || 1));
-      const rs = Math.max(1, Math.min(6, Number(rowSpan) || 1));
-      dragPlaceholderEl.style.gridColumn = `span ${cs}`;
-      dragPlaceholderEl.style.gridRow = `span ${rs}`;
+      const cs = Math.max(0.5, Math.min(maxCols, Math.round((Number(colSpan) || 1) * 2) / 2));
+      const rs = Math.max(0.5, Math.min(6, Math.round((Number(rowSpan) || 1) * 2) / 2));
+      dragPlaceholderEl.style.gridColumn = `span ${Math.round(cs * 2)}`;
+      dragPlaceholderEl.style.gridRow = `span ${Math.round(rs * 2)}`;
       return dragPlaceholderEl;
     }
 
@@ -1336,7 +1349,10 @@
         const act = (w.payload || "lock").trim().toLowerCase() || "lock";
         return `${act} (confirm)`;
       }
-      if (w.kind === "discord") return "RPC card";
+      if (w.kind === "discord") {
+        const mode = (w.payload || "hub").trim().toLowerCase() || "hub";
+        return mode === "hub" ? "RPC hub" : `RPC ${mode}`;
+      }
       return w.kind;
     }
 
@@ -1363,10 +1379,10 @@
         handle.setPointerCapture(e.pointerId);
 
         const onMove = (ev) => {
-          const dCols = Math.round((ev.clientX - startX) / Math.max(52, colWidth));
-          const dRows = Math.round((ev.clientY - startY) / rowHeight);
-          const nextC = Math.max(1, Math.min(page.columns, startCols + dCols));
-          const nextR = Math.max(1, Math.min(6, startRows + dRows));
+          const dCols = Math.round(((ev.clientX - startX) / Math.max(52, colWidth)) * 2) / 2;
+          const dRows = Math.round(((ev.clientY - startY) / rowHeight) * 2) / 2;
+          const nextC = Math.max(0.5, Math.min(page.columns, startCols + dCols));
+          const nextR = Math.max(0.5, Math.min(6, startRows + dRows));
           if (nextC !== w.col_span || nextR !== w.row_span) {
             if (!historyPushed) {
               pushHistory();
@@ -1374,8 +1390,8 @@
             }
             w.col_span = nextC;
             w.row_span = nextR;
-            tile.style.gridColumn = `span ${nextC}`;
-            tile.style.gridRow = `span ${nextR}`;
+            tile.style.gridColumn = `span ${Math.round(nextC * 2)}`;
+            tile.style.gridRow = `span ${Math.round(nextR * 2)}`;
             if (sizeBadge) sizeBadge.textContent = `${nextC}×${nextR}`;
             markDirty(true);
           }
@@ -1424,16 +1440,16 @@
         grid.style.setProperty("--cols", String(p.columns));
 
         p.widgets.forEach((w, idx) => {
-          const cs = Math.max(1, Math.min(p.columns, w.col_span || 1));
-          const rs = Math.max(1, Math.min(6, w.row_span || 1));
+          const cs = Math.max(0.5, Math.min(p.columns, Math.round((Number(w.col_span) || 1) * 2) / 2));
+          const rs = Math.max(0.5, Math.min(6, Math.round((Number(w.row_span) || 1) * 2) / 2));
           const tile = document.createElement("div");
           tile.className = "preview-tile"
             + (idx === selectedIndex ? " active" : "")
             + (w.kind === "power_lock" ? " danger-kind" : "")
             + (w.kind === "media_player" ? " media-kind" : "")
             + (w.kind === "volume_slider" ? " vol-kind" : "");
-          tile.style.gridColumn = `span ${cs}`;
-          tile.style.gridRow = `span ${rs}`;
+          tile.style.gridColumn = `span ${Math.round(cs * 2)}`;
+          tile.style.gridRow = `span ${Math.round(rs * 2)}`;
           tile.tabIndex = 0;
           tile.setAttribute("role", "button");
           tile.setAttribute("aria-label", `${w.label} ${cs} by ${rs}`);
@@ -1595,21 +1611,21 @@
       const colField = document.createElement("label");
       colField.className = "field"; colField.textContent = "Width (Columns)";
       const colSel = document.createElement("select");
-      for (let c = 1; c <= 6; c++) {
+      for (let c = 0.5; c <= 6; c += 0.5) {
         const opt = document.createElement("option"); opt.value = String(c); opt.textContent = `${c} col${c === 1 ? "" : "s"}`; colSel.appendChild(opt);
       }
-      colSel.value = String(w.col_span || 1);
-      colSel.onchange = () => { w.col_span = parseInt(colSel.value, 10) || 1; markDirty(); renderCanvas(); };
+      colSel.value = String(Math.round((Number(w.col_span) || 1) * 2) / 2);
+      colSel.onchange = () => { w.col_span = parseFloat(colSel.value) || 1; markDirty(); renderCanvas(); };
       colField.appendChild(colSel);
 
       const rowField = document.createElement("label");
       rowField.className = "field"; rowField.textContent = "Height (Rows)";
       const rowSel = document.createElement("select");
-      for (let r = 1; r <= 6; r++) {
+      for (let r = 0.5; r <= 6; r += 0.5) {
         const opt = document.createElement("option"); opt.value = String(r); opt.textContent = `${r} row${r === 1 ? "" : "s"}`; rowSel.appendChild(opt);
       }
-      rowSel.value = String(w.row_span || 1);
-      rowSel.onchange = () => { w.row_span = parseInt(rowSel.value, 10) || 1; markDirty(); renderCanvas(); };
+      rowSel.value = String(Math.round((Number(w.row_span) || 1) * 2) / 2);
+      rowSel.onchange = () => { w.row_span = parseFloat(rowSel.value) || 1; markDirty(); renderCanvas(); };
       rowField.appendChild(rowSel);
       spanRow.append(colField, rowField);
 
@@ -1675,6 +1691,27 @@
         sel.value = opts.some((o) => o.value === (w.payload || "")) ? (w.payload || "") : "";
         sel.onchange = () => { w.payload = sel.value; markDirty(); renderCanvas(); };
         payloadField.appendChild(sel);
+      } else if (w.kind === "discord") {
+        const sel = document.createElement("select");
+        const opts = [
+          { value: "", label: "Hub (All-in-one)" },
+          { value: "mic", label: "Mic Mute (Live 1×1)" },
+          { value: "deafen", label: "Deafen (Live 1×1)" },
+          { value: "status", label: "Connection Status" },
+          { value: "voice", label: "Voice Channel" },
+          { value: "friends", label: "Online Friends" },
+          { value: "notifications", label: "Recent Notifications" },
+        ];
+        for (const o of opts) {
+          const opt = document.createElement("option");
+          opt.value = o.value;
+          opt.textContent = o.label;
+          sel.appendChild(opt);
+        }
+        const cur = (w.payload || "").trim().toLowerCase();
+        sel.value = opts.some((o) => o.value === cur) ? cur : "";
+        sel.onchange = () => { w.payload = sel.value; markDirty(); renderCanvas(); };
+        payloadField.appendChild(sel);
       } else {
         const inp = document.createElement("input");
         inp.value = w.payload || "";
@@ -1682,7 +1719,7 @@
         if (w.kind === "launch_app") inp.placeholder = "notepad.exe, spotify:, or C:\\path\\app.exe";
         if (w.kind === "weather") inp.placeholder = "City name (e.g. Jakarta)";
         if (w.kind === "power_lock") inp.placeholder = "lock, sleep, restart, shutdown, sign_out, monitor_off";
-        inp.disabled = w.kind === "clock" || w.kind === "stopwatch" || w.kind === "discord" || w.kind === "volume_slider";
+        inp.disabled = w.kind === "clock" || w.kind === "stopwatch" || w.kind === "volume_slider";
         inp.oninput = () => {
           if (!payloadHistoryPushed) {
             pushHistory();
@@ -1971,6 +2008,52 @@
     const devicesListEl = document.getElementById("devices-list");
     const devicesSubEl = document.getElementById("devices-sub");
     const devicesRefreshBtn = document.getElementById("devices-refresh-btn");
+    const discordAuthBtn = document.getElementById("discord-auth-btn");
+    const discordAuthSub = document.getElementById("discord-auth-sub");
+    let discordAuthPoll = null;
+    function stopDiscordAuthPoll() {
+      if (discordAuthPoll) {
+        clearInterval(discordAuthPoll);
+        discordAuthPoll = null;
+      }
+    }
+    async function refreshDiscordAuth() {
+      if (!discordAuthSub) return;
+      try {
+        const res = await fetch("/api/discord", { cache: "no-store" });
+        if (!res.ok) { discordAuthSub.textContent = "Discord status unavailable"; return; }
+        const st = await res.json();
+        if (st.friends_error) discordAuthSub.textContent = st.friends_error;
+        else if (st.last_error) discordAuthSub.textContent = st.last_error;
+        else if (!st.configured) discordAuthSub.textContent = "Discord not configured";
+        else if (st.connected) discordAuthSub.textContent = "Connected" + (Array.isArray(st.online_friends) && st.online_friends.length ? " · " + st.online_friends.length + " online" : "");
+        else discordAuthSub.textContent = "Not connected";
+        if (discordAuthBtn) discordAuthBtn.textContent = st.friends_error ? "Re-authorize Discord" : "Authorize Discord";
+      } catch {
+        discordAuthSub.textContent = "Discord status unavailable";
+      }
+    }
+    if (discordAuthBtn) {
+      discordAuthBtn.onclick = async () => {
+        discordAuthBtn.disabled = true;
+        if (discordAuthSub) discordAuthSub.textContent = "Opening Discord authorization prompt...";
+        try {
+          const res = await fetch("/api/discord/authorize", { method: "POST" });
+          let data = null;
+          try { data = await res.json(); } catch {}
+          if (!res.ok || !data || !data.ok) {
+            if (discordAuthSub) discordAuthSub.textContent = (data && data.error) || "Failed to start Discord authorization";
+          } else {
+            if (discordAuthSub) discordAuthSub.textContent = "Approve the Discord prompt, then wait for reconnect.";
+            refreshDiscordAuth();
+          }
+        } catch {
+          if (discordAuthSub) discordAuthSub.textContent = "Failed to start Discord authorization";
+        } finally {
+          discordAuthBtn.disabled = false;
+        }
+      };
+    }
     async function refreshDevices() {
       if (!devicesListEl) return;
       devicesListEl.textContent = "Loading...";
@@ -2045,6 +2128,9 @@
       connectQrEl.textContent = "Loading...";
       if (infoNetMsgEl) infoNetMsgEl.hidden = true;
       refreshDevices();
+      stopDiscordAuthPoll();
+      refreshDiscordAuth();
+      discordAuthPoll = setInterval(refreshDiscordAuth, 2500);
       try {
         const res = await fetch("/api/info", { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -2083,7 +2169,7 @@
         connectQrEl.textContent = "Failed to load server info";
       }
     }
-    function closeConnectModal() { connectModal.hidden = true; }
+    function closeConnectModal() { stopDiscordAuthPoll(); connectModal.hidden = true; }
     if (connectBtn && connectModal) {
       connectBtn.onclick = openConnectModal;
       connectCloseBtn.onclick = closeConnectModal;

@@ -6,8 +6,12 @@ use crate::protocol::{
     MediaAction, parse_hotkey, validate_action, validate_app_target, validate_url,
 };
 
-fn default_span() -> u8 {
-    1
+fn default_span() -> f32 {
+    1.0
+}
+
+fn is_valid_span(v: f32) -> bool {
+    v.is_finite() && (0.5..=6.0).contains(&v) && ((v * 2.0).round() - v * 2.0).abs() < 1e-4
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +62,7 @@ pub fn validate_sequence(raw: &str) -> Result<Vec<SequenceStep>, String> {
     Ok(steps)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetItem {
     pub id: String,
     pub label: String,
@@ -67,12 +71,12 @@ pub struct WidgetItem {
     #[serde(default)]
     pub payload: String,
     #[serde(default = "default_span")]
-    pub col_span: u8,
+    pub col_span: f32,
     #[serde(default = "default_span")]
-    pub row_span: u8,
+    pub row_span: f32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageConfig {
     pub id: String,
     pub name: String,
@@ -83,7 +87,7 @@ pub struct PageConfig {
     pub widgets: Vec<WidgetItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LayoutConfig {
     pub pages: Vec<PageConfig>,
 }
@@ -111,8 +115,8 @@ impl Default for LayoutConfig {
                             icon: "music".into(),
                             kind: WidgetKind::MediaPlayer,
                             payload: "Neon Harbor|Glass Coast".into(),
-                            col_span: 2,
-                            row_span: 3,
+                            col_span: 2.0,
+                            row_span: 3.0,
                         },
                         WidgetItem {
                             id: "lyrics".into(),
@@ -120,8 +124,8 @@ impl Default for LayoutConfig {
                             icon: "chat".into(),
                             kind: WidgetKind::Lyrics,
                             payload: String::new(),
-                            col_span: 3,
-                            row_span: 2,
+                            col_span: 3.0,
+                            row_span: 2.0,
                         },
                         WidgetItem {
                             id: "vol".into(),
@@ -129,8 +133,8 @@ impl Default for LayoutConfig {
                             icon: "volup".into(),
                             kind: WidgetKind::VolumeSlider,
                             payload: String::new(),
-                            col_span: 3,
-                            row_span: 1,
+                            col_span: 3.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "clock".into(),
@@ -138,8 +142,8 @@ impl Default for LayoutConfig {
                             icon: "clock".into(),
                             kind: WidgetKind::Clock,
                             payload: String::new(),
-                            col_span: 2,
-                            row_span: 1,
+                            col_span: 2.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "mic".into(),
@@ -147,8 +151,8 @@ impl Default for LayoutConfig {
                             icon: "mic".into(),
                             kind: WidgetKind::Hotkey,
                             payload: "ctrl+shift+m".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "headset".into(),
@@ -156,8 +160,8 @@ impl Default for LayoutConfig {
                             icon: "headphones".into(),
                             kind: WidgetKind::Hotkey,
                             payload: "ctrl+shift+d".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                     ],
                 },
@@ -174,8 +178,8 @@ impl Default for LayoutConfig {
                             icon: "prev".into(),
                             kind: WidgetKind::Media,
                             payload: "prev_track".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "play".into(),
@@ -183,8 +187,8 @@ impl Default for LayoutConfig {
                             icon: "play".into(),
                             kind: WidgetKind::Media,
                             payload: "play_pause".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "next".into(),
@@ -192,8 +196,8 @@ impl Default for LayoutConfig {
                             icon: "next".into(),
                             kind: WidgetKind::Media,
                             payload: "next_track".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "voldown".into(),
@@ -201,8 +205,8 @@ impl Default for LayoutConfig {
                             icon: "voldown".into(),
                             kind: WidgetKind::Media,
                             payload: "volume_down".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "mute".into(),
@@ -210,8 +214,8 @@ impl Default for LayoutConfig {
                             icon: "mute".into(),
                             kind: WidgetKind::Media,
                             payload: "volume_mute".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "volup".into(),
@@ -219,8 +223,8 @@ impl Default for LayoutConfig {
                             icon: "volup".into(),
                             kind: WidgetKind::Media,
                             payload: "volume_up".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "timer".into(),
@@ -228,8 +232,8 @@ impl Default for LayoutConfig {
                             icon: "timer".into(),
                             kind: WidgetKind::Timer,
                             payload: "25".into(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                         WidgetItem {
                             id: "lock".into(),
@@ -237,8 +241,8 @@ impl Default for LayoutConfig {
                             icon: "lock".into(),
                             kind: WidgetKind::PowerLock,
                             payload: String::new(),
-                            col_span: 1,
-                            row_span: 1,
+                            col_span: 1.0,
+                            row_span: 1.0,
                         },
                     ],
                 },
@@ -254,8 +258,8 @@ impl Default for LayoutConfig {
                         icon: "chat".into(),
                         kind: WidgetKind::Discord,
                         payload: String::new(),
-                        col_span: 1,
-                        row_span: 1,
+                        col_span: 1.0,
+                        row_span: 1.0,
                     }],
                 },
             ],
@@ -289,8 +293,10 @@ pub fn validate_layout(cfg: &LayoutConfig) -> Result<(), String> {
             if !widget_ids.insert(w.id.as_str()) {
                 return Err(format!("duplicate widget id: {}", w.id));
             }
-            if !(1..=6).contains(&w.col_span) || !(1..=6).contains(&w.row_span) {
-                return Err("widget col_span and row_span must be between 1 and 6".into());
+            if !is_valid_span(w.col_span) || !is_valid_span(w.row_span) {
+                return Err(
+                    "widget col_span and row_span must be between 0.5 and 6 in 0.5 steps".into(),
+                );
             }
             match w.kind {
                 WidgetKind::Media => {
@@ -466,19 +472,21 @@ mod tests {
         assert_eq!(cfg.pages.len(), 1);
         assert_eq!(cfg.pages[0].columns, 2);
         assert_eq!(cfg.pages[0].widgets.len(), 1);
-        assert_eq!(cfg.pages[0].widgets[0].col_span, 1);
-        assert_eq!(cfg.pages[0].widgets[0].row_span, 1);
+        assert_eq!(cfg.pages[0].widgets[0].col_span, 1.0);
+        assert_eq!(cfg.pages[0].widgets[0].row_span, 1.0);
     }
 
     #[test]
     fn validates_widget_spans() {
         let mut cfg = LayoutConfig::default();
-        cfg.pages[0].widgets[0].col_span = 2;
-        cfg.pages[0].widgets[0].row_span = 3;
+        cfg.pages[0].widgets[0].col_span = 0.5;
+        cfg.pages[0].widgets[0].row_span = 1.5;
         assert!(validate_layout(&cfg).is_ok());
-        cfg.pages[0].widgets[0].col_span = 0;
+        cfg.pages[0].widgets[0].col_span = 0.3;
         assert!(validate_layout(&cfg).is_err());
-        cfg.pages[0].widgets[0].col_span = 7;
+        cfg.pages[0].widgets[0].col_span = 0.0;
+        assert!(validate_layout(&cfg).is_err());
+        cfg.pages[0].widgets[0].col_span = 7.0;
         assert!(validate_layout(&cfg).is_err());
     }
 

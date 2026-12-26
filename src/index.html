@@ -248,20 +248,26 @@
       .gb-orb, .gb-refract { animation: none !important; }
     }
 
-    /* Dense Resizable Bento Grid */
+    /* Full-Screen Responsive Bento Grid (0.5-step internal sub-tracks) */
     .grid {
       flex: 1;
+      width: 100%;
       display: grid;
-      grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
-      grid-auto-rows: minmax(96px, 1fr);
+      grid-template-columns: repeat(calc(var(--cols, 5) * 2), minmax(0, 1fr));
+      grid-auto-rows: minmax(51px, 1fr);
       grid-auto-flow: dense;
-      gap: 12px;
+      gap: 10px;
       align-content: stretch;
+      align-items: stretch;
+    }
+    .grid > * {
+      min-width: 0;
+      min-height: 0;
     }
     @media (max-width: 640px) {
       .grid {
-        grid-auto-rows: minmax(82px, auto);
-        gap: 10px;
+        grid-auto-rows: minmax(39px, auto);
+        gap: 8px;
       }
     }
 
@@ -269,22 +275,23 @@
       position: relative;
       overflow: hidden;
       border: 1px solid var(--border);
-      border-radius: 18px;
+      border-radius: 14px;
       background: var(--surface);
       color: var(--text);
-      padding: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 6px;
       cursor: pointer;
       user-select: none;
       touch-action: manipulation;
       transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
     }
-    .tile:hover { background: var(--surface-hover); }
-    .tile:active { transform: scale(0.98); border-color: var(--info); }
+    .tile:hover { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.16); }
+    .tile:active { transform: scale(0.97); border-color: var(--info); }
+    .tile:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
     .tile.pulse { transform: scale(0.96); border-color: var(--info); }
     .tile:disabled { opacity: 0.45; cursor: not-allowed; }
     @media (prefers-reduced-motion: reduce) {
@@ -307,21 +314,21 @@
       width: 100%;
       transition: width 1200ms linear;
     }
-    .tile .label { font-size: 0.84rem; font-weight: 600; text-align: center; }
-    .tile .big { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .tile .sub { font-size: 0.74rem; color: var(--muted); }
-    .icon { width: 22px; height: 22px; flex-shrink: 0; }
+    .tile .label { font-size: 0.8rem; font-weight: 600; text-align: center; line-height: 1.2; }
+    .tile .big { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .tile .sub { font-size: 0.7rem; color: var(--muted); }
+    .icon { width: 21px; height: 21px; flex-shrink: 0; }
 
     /* Wide Clock Tile */
     .tile.clock-wide {
       align-items: flex-start;
       justify-content: center;
-      padding: 16px 20px;
+      padding: 12px 16px;
       text-align: left;
-      gap: 4px;
+      gap: 3px;
     }
-    .tile.clock-wide .big { font-size: clamp(1.9rem, 4.2vw, 3.1rem); letter-spacing: -0.02em; }
-    .tile.clock-wide .sub { font-size: 0.88rem; }
+    .tile.clock-wide .big { font-size: clamp(1.4rem, 2.8vw, 2.2rem); letter-spacing: -0.02em; }
+    .tile.clock-wide .sub { font-size: 0.78rem; }
 
     /* Now Playing Media Player Card */
     .media-player {
@@ -782,6 +789,126 @@
       border: 1px dashed var(--border);
     }
     .dc-empty svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.7; }
+    .discord-card.dc-mod-mic,
+    .discord-card.dc-mod-deafen {
+      padding: 0;
+      gap: 0;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .dc-btn.dc-tile-btn {
+      width: 100%;
+      height: 100%;
+      min-height: 82px;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 6px;
+      padding: 10px 8px;
+      position: relative;
+    }
+    .dc-btn.dc-tile-btn .dc-btn-icon {
+      position: relative;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+    }
+    .dc-btn.dc-tile-btn .dc-btn-icon svg { width: 20px; height: 20px; }
+    .dc-btn.dc-tile-btn .dc-btn-meta { align-items: center; }
+    .dc-btn.dc-tile-btn .dc-btn-sub { white-space: normal; line-height: 1.15; }
+    .dc-btn.dc-tile-btn .dc-status-dot {
+      right: -2px;
+      bottom: -2px;
+    }
+    .discord-card.dc-mod-status,
+    .discord-card.dc-mod-voice {
+      justify-content: center;
+      padding: 12px 14px;
+      gap: 8px;
+    }
+    .discord-card.dc-mod-voice .dc-channel {
+      font-size: 0.86rem;
+      font-weight: 650;
+      color: var(--text);
+      margin-top: 2px;
+    }
+    .discord-card.dc-mod-notifications {
+      padding: 12px 14px;
+      gap: 8px;
+    }
+    .discord-card.dc-mod-notifications .dc-notifs-bar {
+      border-top: 0;
+      padding-top: 0;
+    }
+    .discord-card.dc-mod-notifications .dc-notifs {
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .discord-card.dc-mod-notifications .dc-notifs::-webkit-scrollbar { display: none; }
+    .discord-card.dc-mod-friends {
+      padding: 12px 14px;
+      gap: 8px;
+    }
+    .discord-card.dc-mod-friends .dc-notifs-bar {
+      border-top: 0;
+      padding-top: 0;
+    }
+    .dc-friends {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .dc-friends::-webkit-scrollbar { display: none; }
+    .dc-friend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .dc-friend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      background: var(--ok);
+    }
+    .dc-friend-dot.idle { background: #f59e0b; }
+    .dc-friend-dot.dnd { background: var(--danger); }
+    .dc-friend-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+    .dc-friend-name {
+      font-size: 0.8rem;
+      font-weight: 650;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dc-friend-act {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dc-friend-status {
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
     @media (prefers-reduced-motion: reduce) {
       .dc-status-dot.on { animation: none !important; }
       .dc-btn { transition: none !important; }
@@ -1974,10 +2101,12 @@
 
     function applySpan(el, w, pageCols) {
       const maxCols = Math.max(1, pageCols || 5);
-      const cs = Math.max(1, Math.min(maxCols, Number(w.col_span) || 1));
-      const rs = Math.max(1, Math.min(6, Number(w.row_span) || 1));
-      el.style.gridColumn = `span ${cs}`;
-      el.style.gridRow = `span ${rs}`;
+      const rawC = Number(w.col_span);
+      const rawR = Number(w.row_span);
+      const cs = Math.max(0.5, Math.min(maxCols, Number.isFinite(rawC) && rawC > 0 ? Math.round(rawC * 2) / 2 : 1));
+      const rs = Math.max(0.5, Math.min(6, Number.isFinite(rawR) && rawR > 0 ? Math.round(rawR * 2) / 2 : 1));
+      el.style.gridColumn = `span ${Math.round(cs * 2)}`;
+      el.style.gridRow = `span ${Math.round(rs * 2)}`;
       return { cs, rs };
     }
 
@@ -2366,17 +2495,13 @@
       }
     }
 
-    function createDiscordCard(w, pageCols) {
-      const card = document.createElement("section");
-      card.className = "discord-card";
-      card.dataset.discordCard = "1";
-      card.setAttribute("aria-label", w.label || "Discord");
-      if ((Number(w.col_span) || 1) === 1 && (pageCols || 1) > 1) {
-        card.style.gridColumn = "1 / -1";
-      } else {
-        applySpan(card, w, pageCols);
-      }
+    function normalizeDiscordMode(payload) {
+      const p = String(payload || "").trim().toLowerCase();
+      if (p === "mic" || p === "deafen" || p === "status" || p === "voice" || p === "notifications" || p === "friends") return p;
+      return "hub";
+    }
 
+    function createDiscordHeader(w, showBadge) {
       const head = document.createElement("div");
       head.className = "dc-head";
       const titleWrap = document.createElement("div");
@@ -2400,12 +2525,118 @@
       channel.dataset.dcChannel = "1";
       titleBox.append(title, channel);
       titleWrap.append(avatar, titleBox);
+      head.appendChild(titleWrap);
 
-      const badge = document.createElement("span");
-      badge.className = "dc-badge";
-      badge.dataset.dcBadge = "1";
-      head.append(titleWrap, badge);
+      if (showBadge) {
+        const badge = document.createElement("span");
+        badge.className = "dc-badge";
+        badge.dataset.dcBadge = "1";
+        head.appendChild(badge);
+      }
+      return head;
+    }
 
+    function createDiscordNotifsSection() {
+      const notifsBar = document.createElement("div");
+      notifsBar.className = "dc-notifs-bar";
+      const notifsHead = document.createElement("div");
+      notifsHead.className = "dc-notifs-head";
+      notifsHead.textContent = "Recent Notifications";
+      const countBadge = document.createElement("span");
+      countBadge.className = "dc-count";
+      countBadge.dataset.dcCount = "1";
+      countBadge.textContent = "0";
+      notifsBar.append(notifsHead, countBadge);
+
+      const notifs = document.createElement("div");
+      notifs.className = "dc-notifs";
+      notifs.dataset.dcNotifs = "1";
+      return { notifsBar, notifs };
+    }
+
+    function createDiscordCard(w, pageCols) {
+      const mode = normalizeDiscordMode(w.payload);
+      const card = document.createElement("section");
+      card.className = `discord-card dc-mod-${mode}`;
+      card.dataset.discordCard = "1";
+      card.dataset.dcMode = mode;
+      card.setAttribute("aria-label", w.label || "Discord");
+      if (mode === "hub" && (Number(w.col_span) || 1) === 1 && (pageCols || 1) > 1) {
+        card.style.gridColumn = "1 / -1";
+      } else {
+        applySpan(card, w, pageCols);
+      }
+
+      if (mode === "mic") {
+        const muteBtn = document.createElement("button");
+        muteBtn.type = "button";
+        muteBtn.className = "dc-btn dc-tile-btn";
+        muteBtn.dataset.dcMute = "1";
+        muteBtn.dataset.dcTile = "1";
+        muteBtn.addEventListener("click", () => send("discord_toggle_mute"));
+        card.appendChild(muteBtn);
+        return card;
+      }
+
+      if (mode === "deafen") {
+        const deafBtn = document.createElement("button");
+        deafBtn.type = "button";
+        deafBtn.className = "dc-btn dc-tile-btn";
+        deafBtn.dataset.dcDeaf = "1";
+        deafBtn.dataset.dcTile = "1";
+        deafBtn.addEventListener("click", () => send("discord_toggle_deafen"));
+        card.appendChild(deafBtn);
+        return card;
+      }
+
+      if (mode === "status") {
+        const head = createDiscordHeader(w, true);
+        const errBox = document.createElement("div");
+        errBox.className = "dc-error";
+        errBox.dataset.dcError = "1";
+        errBox.hidden = true;
+        card.append(head, errBox);
+        return card;
+      }
+
+      if (mode === "voice") {
+        const head = createDiscordHeader({ ...w, icon: w.icon || "volup", label: w.label || "Voice" }, true);
+        card.appendChild(head);
+        return card;
+      }
+
+      if (mode === "notifications") {
+        const { notifsBar, notifs } = createDiscordNotifsSection();
+        card.append(notifsBar, notifs);
+        return card;
+      }
+
+      if (mode === "friends") {
+        const bar = document.createElement("div");
+        bar.className = "dc-notifs-bar";
+        const headLbl = document.createElement("div");
+        headLbl.className = "dc-notifs-head";
+        headLbl.textContent = w.label || "Online Friends";
+        const countBadge = document.createElement("span");
+        countBadge.className = "dc-count";
+        countBadge.dataset.dcFriendsCount = "1";
+        countBadge.textContent = "0";
+        bar.append(headLbl, countBadge);
+
+        const errBox = document.createElement("div");
+        errBox.className = "dc-error";
+        errBox.dataset.dcFriendsError = "1";
+        errBox.hidden = true;
+
+        const listEl = document.createElement("div");
+        listEl.className = "dc-friends";
+        listEl.dataset.dcFriends = "1";
+
+        card.append(bar, errBox, listEl);
+        return card;
+      }
+
+      const head = createDiscordHeader(w, true);
       const errBox = document.createElement("div");
       errBox.className = "dc-error";
       errBox.dataset.dcError = "1";
@@ -2427,34 +2658,26 @@
       deafBtn.addEventListener("click", () => send("discord_toggle_deafen"));
       actions.append(muteBtn, deafBtn);
 
-      const notifsBar = document.createElement("div");
-      notifsBar.className = "dc-notifs-bar";
-      const notifsHead = document.createElement("div");
-      notifsHead.className = "dc-notifs-head";
-      notifsHead.textContent = "Recent Notifications";
-      const countBadge = document.createElement("span");
-      countBadge.className = "dc-count";
-      countBadge.dataset.dcCount = "1";
-      countBadge.textContent = "0";
-      notifsBar.append(notifsHead, countBadge);
-
-      const notifs = document.createElement("div");
-      notifs.className = "dc-notifs";
-      notifs.dataset.dcNotifs = "1";
-
+      const { notifsBar, notifs } = createDiscordNotifsSection();
       card.append(head, errBox, actions, notifsBar, notifs);
       return card;
     }
 
-    function setDiscordBtn(btn, iconName, labelText, subText, active, disabled) {
+    function setDiscordBtn(btn, iconName, labelText, subText, active, disabled, st) {
+      const isTile = btn.dataset.dcTile === "1";
       btn.disabled = disabled;
-      btn.className = "dc-btn" + (active ? " active" : "");
+      btn.className = "dc-btn" + (isTile ? " dc-tile-btn" : "") + (active ? " active" : "");
       btn.setAttribute("aria-pressed", active ? "true" : "false");
 
       const iconBox = document.createElement("span");
       iconBox.className = "dc-btn-icon";
       iconBox.setAttribute("aria-hidden", "true");
       iconBox.appendChild(svgIcon(iconName));
+      if (isTile && st) {
+        const dot = document.createElement("span");
+        dot.className = st.connected ? "dc-status-dot on" : (st.configured ? "dc-status-dot off" : "dc-status-dot");
+        iconBox.appendChild(dot);
+      }
 
       const meta = document.createElement("span");
       meta.className = "dc-btn-meta";
@@ -2509,9 +2732,10 @@
             muteBtn,
             st.muted ? "mic-off" : "mic",
             st.muted ? "Muted" : "Mic On",
-            st.muted ? "Tap to unmute" : "Tap to mute",
+            st.connected ? (st.muted ? "Tap to unmute" : "Tap to mute") : "Discord offline",
             !!st.muted,
-            !canControl
+            !canControl,
+            st
           );
         }
         const deafBtn = card.querySelector("[data-dc-deaf='1']");
@@ -2520,10 +2744,62 @@
             deafBtn,
             "headphones",
             st.deafened ? "Deafened" : "Audio On",
-            st.deafened ? "Tap to undeafen" : "Tap to deafen",
+            st.connected ? (st.deafened ? "Tap to undeafen" : "Tap to deafen") : "Discord offline",
             !!st.deafened,
-            !canControl
+            !canControl,
+            st
           );
+        }
+        const allFriends = Array.isArray(st.online_friends) ? st.online_friends : [];
+        const friendsCount = card.querySelector("[data-dc-friends-count='1']");
+        if (friendsCount) {
+          friendsCount.textContent = String(allFriends.length);
+        }
+        const friendsErr = card.querySelector("[data-dc-friends-error='1']");
+        if (friendsErr) {
+          if (st.friends_error) {
+            friendsErr.textContent = st.friends_error;
+            friendsErr.hidden = false;
+          } else {
+            friendsErr.hidden = true;
+          }
+        }
+        const friendsEl = card.querySelector("[data-dc-friends='1']");
+        if (friendsEl) {
+          friendsEl.replaceChildren();
+          if (allFriends.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "dc-empty";
+            const emptyText = document.createElement("span");
+            emptyText.textContent = st.connected ? "No friends online." : "Waiting for Discord desktop.";
+            empty.append(svgIcon("star"), emptyText);
+            friendsEl.appendChild(empty);
+          } else {
+            for (const f of allFriends) {
+              const row = document.createElement("div");
+              row.className = "dc-friend";
+              const fDot = document.createElement("span");
+              fDot.className = `dc-friend-dot ${f.status || "online"}`;
+              fDot.setAttribute("aria-hidden", "true");
+              const meta = document.createElement("div");
+              meta.className = "dc-friend-meta";
+              const nameEl = document.createElement("div");
+              nameEl.className = "dc-friend-name";
+              nameEl.textContent = f.name || "Friend";
+              meta.appendChild(nameEl);
+              if (f.activity) {
+                const actEl = document.createElement("div");
+                actEl.className = "dc-friend-act";
+                actEl.textContent = f.activity;
+                meta.appendChild(actEl);
+              }
+              const stLabel = document.createElement("span");
+              stLabel.className = "dc-friend-status";
+              stLabel.textContent = f.status === "dnd" ? "DND" : (f.status === "idle" ? "Idle" : "Online");
+              row.append(fDot, meta, stLabel);
+              friendsEl.appendChild(row);
+            }
+          }
         }
         const allNotifs = Array.isArray(st.notifications) ? st.notifications : [];
         const countBadge = card.querySelector("[data-dc-count='1']");
@@ -2532,7 +2808,8 @@
         }
         const notifs = card.querySelector("[data-dc-notifs='1']");
         if (notifs) {
-          const list = allNotifs.slice(0, 5);
+          const mode = card.dataset.dcMode || "hub";
+          const list = allNotifs.slice(0, mode === "notifications" ? 10 : 5);
           notifs.replaceChildren();
           if (list.length === 0) {
             const empty = document.createElement("p");

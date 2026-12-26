@@ -3,6 +3,13 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.3] - 2026-12-26
+
+### Added
+
+- Host Connect Phone modal now shows Discord status and an **Authorize Discord** / **Re-authorize Discord** button; the loopback-only `POST /api/discord/authorize` endpoint clears the cached token and re-runs Discord authorization with `relationships.read`.
+- Discord online friends support (`GET_RELATIONSHIPS`, `RELATIONSHIP_UPDATE`, online-friend widget rendering) and modular Discord widget presets (hub, mic, deafen, status, voice, notifications, friends).
+
 ## [0.4.2] - 2026-12-26
 
 ### Fixed

@@ -147,7 +147,7 @@ Full details live in the source, but the surface is small:
 - **Pages / assets**: `GET /` (mobile UI), `GET /editor` (host editor), `/manifest.json`, `/icon.svg`, `/health`, `/discord/callback`.
 - **Info**: `GET /api/info` — metadata for LAN callers; loopback requests also receive `remote_url` and `qr_svg`.
 - **State**: `GET /api/layout`, `/api/media`, `/api/media/art`, `/api/windows`, `/api/window-icon/{hwnd}`, `/api/discord`.
-- **Host-only mutations (loopback required)**: `PUT /api/layout`, `POST /api/network`, `POST /api/autostart`, `POST /api/auth/regenerate`, `GET/POST /api/discord/config`.
+- **Host-only mutations (loopback required)**: `PUT /api/layout`, `POST /api/network`, `POST /api/autostart`, `POST /api/auth/regenerate`, `POST /api/devices/{id}/revoke`, `POST /api/discord/authorize`, `GET/POST /api/discord/config`.
 - **Realtime**: WebSocket `GET /ws?token=…`.
 
 WebSocket commands are JSON `{ "action": "...", "payload": "..." }` with replies `{ "ok": true }` or `{ "ok": false, "error": "..." }`:
