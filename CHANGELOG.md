@@ -3,6 +3,13 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.4] - 2026-12-26
+
+### Fixed
+
+- Discord authorization is now single-shot per explicit request (and once on first startup) instead of retrying `AUTHORIZE` every 5 seconds when authorization fails or is rejected, so the Discord consent prompt no longer reappears repeatedly after authorizing.
+- Authorization errors now stay visible instead of being cleared by the reconnect loop; missing `relationships.read` after a fresh authorization reports that Discord did not grant the scope rather than prompting to re-authorize.
+
 ## [0.4.3] - 2026-12-26
 
 ### Added

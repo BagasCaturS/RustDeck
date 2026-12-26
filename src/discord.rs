@@ -97,6 +97,19 @@ pub struct DiscordHandle {
     reauth: Arc<AtomicBool>,
 }
 
+fn allow_authorize_once(
+    explicit_reauth: bool,
+    has_token: bool,
+    auto_auth_pending: &mut bool,
+) -> bool {
+    if explicit_reauth || (!has_token && *auto_auth_pending) {
+        *auto_auth_pending = false;
+        true
+    } else {
+        false
+    }
+}
+
 impl DiscordHandle {
     pub fn spawn(config_path: PathBuf, tx: broadcast::Sender<String>) -> Self {
         let state = Arc::new(RwLock::new(DiscordState::default()));
@@ -109,10 +122,12 @@ impl DiscordHandle {
         let reauth_clone = reauth.clone();
 
         thread::spawn(move || {
+            let mut auto_auth_pending = true;
+            let mut waiting_for_auth = false;
             loop {
                 let mut cfg = DiscordConfig::load(&config_path);
-                let force_reauth = reauth_clone.swap(false, Ordering::SeqCst);
-                if force_reauth && cfg.is_configured() {
+                let explicit_reauth = reauth_clone.swap(false, Ordering::SeqCst);
+                if explicit_reauth && cfg.is_configured() {
                     cfg.access_token = None;
                     let _ = cfg.save(&config_path);
                 }
@@ -126,14 +141,46 @@ impl DiscordHandle {
                     continue;
                 }
 
+                let has_token = cfg
+                    .access_token
+                    .as_deref()
+                    .is_some_and(|token| !token.trim().is_empty());
+                let allow_authorize =
+                    allow_authorize_once(explicit_reauth, has_token, &mut auto_auth_pending);
+                if !has_token && !allow_authorize {
+                    if !waiting_for_auth {
+                        update_state(&st_clone, &tx, |s| {
+                            s.configured = true;
+                            s.connected = false;
+                            if s.last_error.is_none() {
+                                s.last_error = Some(
+                                    "Discord authorization required; click Authorize Discord."
+                                        .into(),
+                                );
+                            }
+                        });
+                        waiting_for_auth = true;
+                    }
+                    thread::sleep(Duration::from_millis(500));
+                    continue;
+                }
+                waiting_for_auth = false;
+
                 update_state(&st_clone, &tx, |s| {
                     s.configured = true;
                     s.last_error = None;
                 });
 
                 let mut fast_retry = false;
-                if let Err(e) = run_session(&config_path, &mut cfg, &st_clone, &command_clone, &tx)
-                {
+                if let Err(e) = run_session(
+                    &config_path,
+                    &mut cfg,
+                    &st_clone,
+                    &command_clone,
+                    &tx,
+                    allow_authorize,
+                    &reauth_clone,
+                ) {
                     if let Ok(mut guard) = command_clone.lock() {
                         *guard = None;
                     }
@@ -162,15 +209,11 @@ impl DiscordHandle {
         if !self.state.read().await.configured {
             return Err("Discord is not configured; save client_id/client_secret first".into());
         }
-        let queued = if let Ok(guard) = self.command_tx.lock() {
-            guard
-                .as_ref()
-                .is_some_and(|sender| sender.send(DiscordCommand::Reauthorize).is_ok())
-        } else {
-            false
-        };
-        if !queued {
-            self.reauth.store(true, Ordering::SeqCst);
+        self.reauth.store(true, Ordering::SeqCst);
+        if let Ok(guard) = self.command_tx.lock()
+            && let Some(sender) = guard.as_ref()
+        {
+            let _ = sender.send(DiscordCommand::Reauthorize);
         }
         Ok(())
     }
@@ -300,13 +343,25 @@ fn run_session(
     state: &Arc<RwLock<DiscordState>>,
     command_tx: &Arc<Mutex<Option<mpsc::Sender<DiscordCommand>>>>,
     tx: &broadcast::Sender<String>,
+    allow_authorize: bool,
+    reauth: &AtomicBool,
 ) -> Result<(), String> {
     let mut pipe = connect_pipe()?;
     let _ = handshake(&mut pipe, &cfg.client_id)?;
 
-    let token = match cfg.access_token.clone() {
-        Some(t) if !t.trim().is_empty() => t,
-        _ => authorize_and_get_token(&mut pipe, cfg, config_path)?,
+    let existing_token = cfg
+        .access_token
+        .clone()
+        .filter(|token| !token.trim().is_empty());
+    let fresh_auth = existing_token.is_none();
+    let token = match existing_token {
+        Some(token) => token,
+        None if allow_authorize => {
+            let result = authorize_and_get_token(&mut pipe, cfg, config_path);
+            reauth.store(false, Ordering::SeqCst);
+            result?
+        }
+        None => return Err("Discord authorization required; click Authorize Discord.".into()),
     };
 
     let auth = json!({
@@ -319,7 +374,9 @@ fn run_session(
     if auth_resp.get("evt").and_then(|v| v.as_str()) == Some("ERROR") {
         cfg.access_token = None;
         let _ = cfg.save(config_path);
-        return Err("saved access_token rejected; will re-authorize".into());
+        return Err(format!(
+            "Discord rejected the saved access token ({auth_resp}); click Authorize Discord to retry."
+        ));
     }
     let has_friends_scope = auth_resp
         .pointer("/data/scopes")
@@ -333,7 +390,7 @@ fn run_session(
             cfg.access_token = None;
             let _ = cfg.save(config_path);
             return Err(format!(
-                "saved access_token is missing scopes ({}); will re-authorize",
+                "saved access_token is missing scopes ({}); click Authorize Discord to retry.",
                 missing.join(", ")
             ));
         }
@@ -379,6 +436,8 @@ fn run_session(
         s.last_error = None;
         s.friends_error = if has_friends_scope {
             None
+        } else if fresh_auth {
+            Some("Discord did not grant relationships.read; online friends are unavailable.".into())
         } else {
             Some("Re-authorize Discord to enable online friends (relationships.read).".into())
         };
@@ -684,6 +743,30 @@ mod tests {
         );
         let full: Vec<Value> = REQUIRED_SCOPES.iter().map(|s| json!(s)).collect();
         assert!(missing_required_scopes(&full).is_empty());
+    }
+
+    #[test]
+    fn authorization_attempts_are_single_shot() {
+        let mut auto_pending = true;
+        assert!(allow_authorize_once(false, false, &mut auto_pending));
+        assert!(!allow_authorize_once(false, false, &mut auto_pending));
+        assert!(!allow_authorize_once(false, true, &mut auto_pending));
+
+        let mut auto_pending = true;
+        assert!(allow_authorize_once(true, true, &mut auto_pending));
+        assert!(!auto_pending);
+        assert!(!allow_authorize_once(false, true, &mut auto_pending));
+    }
+
+    #[tokio::test]
+    async fn reauth_request_sets_flag_only_when_configured() {
+        let handle = DiscordHandle::test_handle();
+        assert!(handle.request_reauth().await.is_err());
+        assert!(!handle.reauth.load(Ordering::SeqCst));
+
+        handle.state.write().await.configured = true;
+        assert!(handle.request_reauth().await.is_ok());
+        assert!(handle.reauth.load(Ordering::SeqCst));
     }
 
     #[test]

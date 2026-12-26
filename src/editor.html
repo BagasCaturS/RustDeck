@@ -2023,8 +2023,8 @@
         const res = await fetch("/api/discord", { cache: "no-store" });
         if (!res.ok) { discordAuthSub.textContent = "Discord status unavailable"; return; }
         const st = await res.json();
-        if (st.friends_error) discordAuthSub.textContent = st.friends_error;
-        else if (st.last_error) discordAuthSub.textContent = st.last_error;
+        if (st.last_error) discordAuthSub.textContent = st.last_error;
+        else if (st.friends_error) discordAuthSub.textContent = st.friends_error;
         else if (!st.configured) discordAuthSub.textContent = "Discord not configured";
         else if (st.connected) discordAuthSub.textContent = "Connected" + (Array.isArray(st.online_friends) && st.online_friends.length ? " · " + st.online_friends.length + " online" : "");
         else discordAuthSub.textContent = "Not connected";
