@@ -3,6 +3,12 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-26
+
+### Fixed
+
+- Discord Desktop IPC connection errors now distinguish a missing RPC pipe from an access-denied pipe and provide actionable restart/privilege guidance.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

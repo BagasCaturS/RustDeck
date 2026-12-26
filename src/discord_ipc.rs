@@ -64,9 +64,17 @@ pub fn handshake<RW: Read + Write>(pipe: &mut RW, client_id: &str) -> Result<Val
     Ok(resp)
 }
 
+fn pipe_connect_error(access_denied: bool) -> String {
+    if access_denied {
+        "Discord Desktop RPC pipe exists but access is denied. Run RemoteDeck and Discord with the same privilege level (both normal or both administrator).".into()
+    } else {
+        "Discord Desktop RPC pipe not found (tried discord-ipc-0..9). Make sure Discord Desktop is running and its RPC module loaded; restart or reinstall Discord if the problem persists.".into()
+    }
+}
+
 #[cfg(windows)]
 pub fn connect_pipe() -> Result<std::fs::File, String> {
-    let mut last_err = String::new();
+    let mut access_denied = false;
     for idx in 0..=9 {
         let path = format!(r"\\.\pipe\discord-ipc-{idx}");
         match std::fs::OpenOptions::new()
@@ -75,10 +83,13 @@ pub fn connect_pipe() -> Result<std::fs::File, String> {
             .open(&path)
         {
             Ok(file) => return Ok(file),
-            Err(e) => last_err = format!("{path}: {e}"),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                access_denied = true;
+            }
+            Err(_) => {}
         }
     }
-    Err(format!("discord desktop ipc pipe not found ({last_err})"))
+    Err(pipe_connect_error(access_denied))
 }
 
 #[cfg(not(windows))]
@@ -121,5 +132,15 @@ mod tests {
         bad.extend_from_slice(&OP_FRAME.to_le_bytes());
         bad.extend_from_slice(&((MAX_FRAME_LEN as u32) + 1).to_le_bytes());
         assert!(decode_from_bytes(&bad).is_err());
+    }
+
+    #[test]
+    fn pipe_errors_are_actionable() {
+        let missing = pipe_connect_error(false);
+        assert!(missing.contains("RPC pipe not found"));
+        assert!(missing.contains("reinstall Discord"));
+        let denied = pipe_connect_error(true);
+        assert!(denied.contains("access is denied"));
+        assert!(denied.contains("same privilege level"));
     }
 }
