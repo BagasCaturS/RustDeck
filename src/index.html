@@ -746,6 +746,7 @@
       gap: 8px;
       padding-top: 2px;
       border-top: 1px solid rgba(255, 255, 255, 0.06);
+      flex-shrink: 0;
     }
     .dc-notifs-head {
       font-size: 0.68rem;
@@ -766,9 +767,25 @@
       display: flex;
       flex-direction: column;
       gap: 6px;
+      flex: 1;
       min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+    .dc-notifs::-webkit-scrollbar { width: 5px; }
+    .dc-notifs::-webkit-scrollbar-track { background: transparent; }
+    .dc-notifs::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+    .dc-notifs::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.36);
     }
     .dc-notif {
+      flex-shrink: 0;
       border: 1px solid rgba(255, 255, 255, 0.06);
       border-left: 3px solid var(--dc-accent);
       border-radius: 10px;
@@ -839,17 +856,13 @@
     .discord-card.dc-mod-notifications {
       padding: 12px 14px;
       gap: 8px;
+      min-height: 0;
+      overflow: hidden;
     }
     .discord-card.dc-mod-notifications .dc-notifs-bar {
       border-top: 0;
       padding-top: 0;
     }
-    .discord-card.dc-mod-notifications .dc-notifs {
-      flex: 1;
-      overflow-y: auto;
-      scrollbar-width: none;
-    }
-    .discord-card.dc-mod-notifications .dc-notifs::-webkit-scrollbar { display: none; }
     .discord-card.dc-mod-friends {
       padding: 12px 14px;
       gap: 8px;

@@ -29,13 +29,6 @@ const REQUIRED_SCOPES: [&str; 4] = [
     "rpc.voice.read",
     "rpc.voice.write",
 ];
-const REQUESTED_SCOPES: [&str; 5] = [
-    "rpc",
-    "rpc.notifications.read",
-    "rpc.voice.read",
-    "rpc.voice.write",
-    "relationships.read",
-];
 static NEXT_NONCE: AtomicU64 = AtomicU64::new(1);
 const REAUTH_MESSAGE: &str = "Discord re-authorization requested; approve the Discord prompt.";
 
@@ -307,7 +300,7 @@ fn authorize_and_get_token(
         "cmd": "AUTHORIZE",
         "args": {
             "client_id": cfg.client_id,
-            "scopes": REQUESTED_SCOPES,
+            "scopes": REQUIRED_SCOPES,
         },
         "nonce": next_nonce("remote-deck-auth"),
     });
@@ -353,7 +346,6 @@ fn run_session(
         .access_token
         .clone()
         .filter(|token| !token.trim().is_empty());
-    let fresh_auth = existing_token.is_none();
     let token = match existing_token {
         Some(token) => token,
         None if allow_authorize => {
@@ -436,10 +428,8 @@ fn run_session(
         s.last_error = None;
         s.friends_error = if has_friends_scope {
             None
-        } else if fresh_auth {
-            Some("Discord did not grant relationships.read; online friends are unavailable.".into())
         } else {
-            Some("Re-authorize Discord to enable online friends (relationships.read).".into())
+            Some("Online friends unavailable: relationships.read requires Discord approval.".into())
         };
         if !has_friends_scope {
             s.online_friends.clear();
@@ -743,6 +733,7 @@ mod tests {
         );
         let full: Vec<Value> = REQUIRED_SCOPES.iter().map(|s| json!(s)).collect();
         assert!(missing_required_scopes(&full).is_empty());
+        assert!(!REQUIRED_SCOPES.contains(&"relationships.read"));
     }
 
     #[test]

@@ -3,6 +3,14 @@
 All notable changes to RemoteDeck are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] - 2026-12-26
+
+### Fixed
+
+- Stop requesting the `relationships.read` scope during Discord `AUTHORIZE`; Discord returns `invalid_scope` unless the application has Social SDK approval, which blocked all re-authorization. Authorization now requests only the valid RPC/voice scopes.
+- Online friends remain disabled with a clear status message when the scope is unavailable; the re-authorize prompt loop stays single-shot.
+- Discord notifications card now scrolls its list properly inside the widget with a styled thin scrollbar instead of overflowing the card.
+
 ## [0.4.4] - 2026-12-26
 
 ### Fixed
